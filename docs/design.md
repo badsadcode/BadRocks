@@ -16,7 +16,9 @@ Groups, stacks, scree, outcrops, dolmens and crystals are many closed, convex st
 - Every stone brings its own coarser versions: with worn edges, with sharp ones, then with 20 and 8 corners.
 - `Heap.At(budget)` finds the grain at which the budget is met: smaller stones go, larger ones get simpler. There is no other simplifying.
 - Triangles inside another stone or in the ground stay in `Level.Solid` with `Mark.Hidden`, but are not drawn.
-- `Heap.Drop` lets a stone fall until it rests on something. Strewn stones may only land on the bed: if they land on each other, they pile up into a tower.
+- `Heap.Drop` lets a stone fall until it rests on something. Strewn stones may only land on the bed: if they land on each other, they pile up into a tower. They lie along its slope.
+- Stones look like what happened to them. `Cuts.Block` broke along cracks, `Cuts.Plate` split along layers, `Cuts.Rolled` was ground round by ice or water (points on an egg, shaded smooth, cheaper than planes).
+- Stylized and low-poly heaps have fewer and larger stones (`Bold` and `Few` in `Piles.cs`), so the same seed gives another arrangement in each style.
 
 ## Kinds by shape
 

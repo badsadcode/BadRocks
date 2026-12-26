@@ -144,7 +144,7 @@ public class FileTests : IDisposable
     [Fact]
     public void Every_setting_does_something()
     {
-        foreach (var kind in RockKind.All)
+        foreach (var kind in Samples.Some(RockKind.All, 9))
         {
             var r = RockRecipe.Of(kind.Id) with { Moss = 0.3f, Fractures = 0.6f, Layers = 0.4f, Chips = 0.5f, Rounding = 0.4f, Pits = 0.4f, Tide = 0, Tilt = 10 };
             var usual = Samples.Make(r);

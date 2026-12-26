@@ -44,9 +44,9 @@ internal static class Cuts
     }
 
     /// <summary>A flat piece with a broken outline.</summary>
-    public static List<Vector4> Plate(Rng random, Vector3 half, float tilt = 0.05f)
+    public static List<Vector4> Plate(Rng random, Vector3 half, float tilt = 0.05f, int least = 6, int more = 3)
     {
-        int sides = 6 + (int)(random.Next() * 3);
+        int sides = least + (int)(random.Next() * more);
         float start = random.Between(0, MathF.Tau);
         var planes = new List<Vector4> { Plane(new(random.Around(tilt), 1, random.Around(tilt)), half.Y), Plane(new(random.Around(tilt), -1, random.Around(tilt)), half.Y) };
         for (int i = 0; i < sides; i++)
@@ -55,6 +55,21 @@ internal static class Cuts
             planes.Add(Plane(new Vector3(MathF.Cos(a) / half.X, random.Around(0.3f) / half.Y * 0.3f, MathF.Sin(a) / half.Z), random.Between(0.78f, 1)));
         }
         return planes;
+    }
+
+    /// <summary>Points around a stone that water or ice has rolled. It has fewer triangles than one between planes, and is shaded smooth.</summary>
+    /// <param name="uneven">0 for an egg, 1 for a potato.</param>
+    public static List<Vector3> Rolled(Rng random, Vector3 half, int count, float uneven)
+    {
+        var points = new List<Vector3>();
+        float start = random.Between(0, MathF.Tau);
+        for (int i = 0; i < count; i++)
+        {
+            float y = 1 - 2 * (i + 0.5f) / count, a = start + i * 2.39996f, flat = MathF.Sqrt(1 - y * y);
+            var way = Vector3.Normalize(new Vector3(flat * MathF.Cos(a), y, flat * MathF.Sin(a)) + new Vector3(random.Around(0.12f), random.Around(0.12f), random.Around(0.12f)));
+            points.Add(way * half * 1.08f * (1 - random.Next() * uneven * 0.45f));
+        }
+        return points;
     }
 
     /// <summary>A splinter that stands on end, from y = 0 to its tip at <paramref name="high"/>.</summary>

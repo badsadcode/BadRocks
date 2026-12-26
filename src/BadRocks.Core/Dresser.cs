@@ -127,6 +127,8 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
 
         // Rolled stones have no edges at all, however few triangles they get.
         float crease = MathF.Cos(Geo.Radians(_flat ? 0 : Geo.Lerp(r.Style == Style.Stylized ? 34 : 46, 80, kind.Smooth ? 1 : Geo.Smooth(0.75f, 0.95f, r.Rounding))));
+        float round = MathF.Cos(Geo.Radians(80));
+        float Crease(int f) => marks is not null && !_flat && stones![marks[f].Stone].Round ? round : crease;
         var vertices = new List<Vertex>();
         var indices = new List<int>(faces * 3);
         var known = new Dictionary<(int, Vector3, int), int>();
@@ -160,7 +162,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
                     {
                         // Faces that meet at a blunt angle shade as one, sharp edges stay sharp.
                         var sum = Vector3.Zero;
-                        foreach (int g in around[v]) if (g == f || Vector3.Dot(normal[f], normal[g]) > crease && (r.Style != Style.Stylized || Group(f) == Group(g))) sum += normal[g] * Angle(g, v) * MathF.Sqrt(cross[g].Length());
+                        foreach (int g in around[v]) if (g == f || Vector3.Dot(normal[f], normal[g]) > Crease(f) && (r.Style != Style.Stylized || Group(f) == Group(g))) sum += normal[g] * Angle(g, v) * MathF.Sqrt(cross[g].Length());
                         m = Geo.Normal(sum);
                     }
                 }

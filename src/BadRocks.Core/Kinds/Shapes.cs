@@ -220,8 +220,10 @@ internal static class Shapes
         Make = (r, deep) =>
         {
             var random = Rng.For(r.Seed, "travertine");
-            int seed = (int)(uint)Rng.Key(r.Seed, "travertine"), pools = 10 + (int)(r.Stones * 16);
-            float w = r.Width / 2, d = r.Depth / 2, size = MathF.Sqrt(r.Width * r.Depth / pools), rim = size * 0.09f, sunk = r.Height * (0.03f + r.Steps * 0.05f);
+            int seed = (int)(uint)Rng.Key(r.Seed, "travertine"), pools = (int)((10 + r.Stones * 16) * r.Style switch { Style.Realistic => 1, Style.Stylized => 0.65f, _ => 0.42f });
+            // A pool needs a deep basin and a thick rim to survive on a few hundred triangles.
+            float clear = r.Style == Style.LowPoly ? 1.7f : 1;
+            float w = r.Width / 2, d = r.Depth / 2, size = MathF.Sqrt(r.Width * r.Depth / pools), rim = size * 0.09f * clear, sunk = r.Height * (0.03f + r.Steps * 0.05f) * clear;
             // Each pool is a round basin with a level of its own, lower towards the front. Higher ones stand over lower ones.
             var basins = Enumerable.Range(0, pools).Select(i =>
             {

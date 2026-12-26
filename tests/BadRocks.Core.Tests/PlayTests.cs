@@ -13,7 +13,7 @@ public class PlayTests
     {
         var recipes = from s in Samples.Styles from t in RockType.All from seed in new ulong[] { 1, 2, 3 } select RockRecipe.Of("arch", t.Id, s, seed);
         var bridges = from s in Samples.Styles from t in RockType.All select RockRecipe.Of("natural_bridge", t.Id, s, 4);
-        foreach (var r in recipes.Concat(bridges).Append(Preset.All.First(p => p.Id == "sea_arch").Recipe))
+        foreach (var r in Samples.Some(recipes.Concat(bridges), 7).Append(Preset.All.First(p => p.Id == "sea_arch").Recipe))
         {
             var rock = Samples.Make(r);
             Assert.False(rock.Convex);
@@ -56,7 +56,7 @@ public class PlayTests
     public void Cliffs_have_ground_to_walk_on()
     {
         foreach (var s in Samples.Styles)
-            foreach (var t in RockType.All)
+            foreach (var t in Samples.Some(RockType.All, 4))
             {
                 var r = RockRecipe.Of("cliff", t.Id, s, 3);
                 var rock = Samples.Make(r);
@@ -95,7 +95,7 @@ public class PlayTests
     public void Cliff_pieces_of_one_family_meet_without_a_gap_or_a_line()
     {
         foreach (var style in new[] { Style.Realistic, Style.Stylized })
-            foreach (var type in RockType.All)
+            foreach (var type in Samples.Some(RockType.All, 4))
             {
                 var usual = RockRecipe.Of("cliff", type.Id, style) with { Family = 4 };
                 RockRecipe[] pieces = [usual, usual with { Seed = 9, Width = 5 }, usual with { Seed = 10, Bend = 45 }, usual with { Seed = 11, Bend = -60, Width = 11, Budget = 2400 },

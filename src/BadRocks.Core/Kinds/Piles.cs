@@ -55,7 +55,7 @@ internal static class Piles
         {
             Vector3 half = new(r.Width / 2, r.Height * 1.05f, r.Depth / 2);
             var skin = Cuts.Boulder(random, half, 13, 0.76f, 0.98f);
-            int count = 9 + (int)(r.Stones * 9);
+            int count = Few(r, 9 + (int)(r.Stones * 9));
             var seeds = Enumerable.Range(0, count).Select(i =>
             {
                 float y = (i + 0.5f) / count, a = i * 2.39996f, flat = MathF.Sqrt(1 - y * y) * 0.62f;
@@ -94,7 +94,7 @@ internal static class Piles
         r => r with { Width = 3.6f, Height = 1.5f, Depth = 2.6f, Slope = 8, Stones = 0.45f, Moss = 0.2f, Colors = 0.5f }, (r, heap, random) =>
         {
             float w = r.Width / 2, d = r.Depth / 2;
-            int layers = 3 + (int)(r.Stones * 6);
+            int layers = Few(r, 3 + (int)(r.Stones * 6), 0.7f);
             float thick = r.Height / layers * 0.6f, slant = random.Around(0.3f), slantZ = random.Around(0.2f);
             for (int i = 0; i < layers; i++)
             {
@@ -115,7 +115,7 @@ internal static class Piles
         r => r with { Width = 3.6f, Height = 2.4f, Depth = 2.2f, Slope = 15, Stones = 0.5f, Tilt = 20, Lichen = 0.3f }, (r, heap, random) =>
         {
             float w = r.Width / 2, h = r.Height, d = r.Depth / 2, tilt = Geo.Radians(r.Tilt);
-            int count = 4 + (int)(r.Stones * 9);
+            int count = Few(r, 4 + (int)(r.Stones * 9), 0.65f);
             float peak = random.Around(0.25f);
             for (int i = 0; i < count; i++)
             {
@@ -130,7 +130,7 @@ internal static class Piles
         r => r with { Width = 2, Height = 0.1f, Depth = 1.7f, Slope = 4, Stones = 0.5f, Lichen = 0, Colors = 0.8f }, (r, heap, random) =>
         {
             Mound(r, heap, random, 0.45f, 0);
-            Strew(r, heap, random, 50 + (int)(r.Stones * 160), MathF.Min(r.Width, r.Depth) * 0.026f, 2.6f, 0.45f);
+            Strew(r, heap, random, 50 + (int)(r.Stones * 160), MathF.Min(r.Width, r.Depth) * 0.026f, 2.6f, 0.45f, 0.55f + r.Rounding * 0.9f, Chunk);
         });
 
     public static readonly RockKind Scree = Of("scree", "Scree", "Loose", "The slope of broken stones at the foot of a cliff", 1500,
@@ -138,21 +138,23 @@ internal static class Piles
         {
             // Steep at the back, where the cliff is, and flat in front.
             Mound(r, heap, random, 0.86f, 0.8f);
-            Strew(r, heap, random, 35 + (int)(r.Stones * 150), MathF.Min(r.Width, r.Depth) * 0.045f, 3.4f, 0.35f);
+            // Frost splits off flat pieces, which slide until they lie along the slope. The largest roll the farthest.
+            Strew(r, heap, random, 35 + (int)(r.Stones * 150), MathF.Min(r.Width, r.Depth) * 0.045f, 2.3f, 0.35f, 0, (q, dice, half) => dice.Next() < 0.35f ? Chunk(q, dice, half) : Splinter(q, dice, half), sorted: true);
         }, "limestone");
 
     public static readonly RockKind Moraine = Of("moraine", "Moraine", "Loose", "The ridge of mixed rubble that a glacier pushed up and left", 1600,
         r => r with { Width = 12, Height = 2.4f, Depth = 6, Slope = 12, Stones = 0.5f, Moss = 0.25f }, (r, heap, random) =>
         {
             Mound(r, heap, random, 0.84f, 0);
-            Strew(r, heap, random, 35 + (int)(r.Stones * 110), MathF.Min(r.Width, r.Depth) * 0.03f, 6, 0.4f);
+            // The ice has ground most of the stones round, whatever their size.
+            Strew(r, heap, random, 35 + (int)(r.Stones * 110), MathF.Min(r.Width, r.Depth) * 0.032f, 6, 0.4f, 0.4f + r.Rounding * 0.7f, Chunk);
         });
 
     // ---------------------------------------------------------------- standing
 
     public static readonly RockKind Outcrop = Of("outcrop", "Rocky outcrop", "Standing", "Bedrock that breaks through the ground in blocky steps", 1500,
         r => r with { Width = 7, Height = 4, Depth = 5, Slope = 18, Stones = 0.5f, Steps = 0.5f, Moss = 0.45f }, (r, heap, random) =>
-            Pillars(r, heap, random, 11 + (int)(r.Stones * 15), 0.16f, 0.04f + r.Steps * 0.05f, unit =>
+            Pillars(r, heap, random, Few(r, 11 + (int)(r.Stones * 15)), 0.16f, 0.04f + r.Steps * 0.05f, unit =>
             {
                 // One high corner at the back, and terraces down from it.
                 float far = Vector2.Distance(unit, new(0.5f, -0.45f)) / 1.75f, step = 3 + (1 - r.Steps) * 6;
@@ -161,7 +163,7 @@ internal static class Piles
 
     public static readonly RockKind Spire = Of("spire", "Spire", "Standing", "A pinnacle: a bundle of pillars that rises to one point", 1400,
         r => r with { Width = 3.6f, Height = 9, Depth = 3.2f, Slope = 20, Stones = 0.5f, Steps = 0.5f, Moss = 0.3f }, (r, heap, random) =>
-            Pillars(r, heap, random, 14 + (int)(r.Stones * 18), 0.3f, 0.03f, unit => MathF.Max(0.1f, MathF.Pow(1 - MathF.Min(1, unit.Length()) * 0.88f, 0.75f + r.Steps * 0.5f)), 0.2f), "granite", "steps");
+            Pillars(r, heap, random, Few(r, 14 + (int)(r.Stones * 18)), 0.3f, 0.03f, unit => MathF.Max(0.1f, MathF.Pow(1 - MathF.Min(1, unit.Length()) * 0.88f, 0.75f + r.Steps * 0.5f)), 0.2f), "granite", "steps");
 
     public static readonly RockKind Balanced = Of("balanced_rock", "Balanced rock", "Standing", "A huge boulder left on one or two small ones", 210,
         r => r with { Width = 4.4f, Height = 3.2f, Depth = 3, Slope = 12, Stones = 0.5f, Moss = 0.15f, Undercut = 0.5f }, (r, heap, random) =>
@@ -200,10 +202,10 @@ internal static class Piles
     // ---------------------------------------------------------------- surfaces
 
     public static readonly RockKind Flagstones = Of("flagstones", "Flagstones", "Surfaces", "Thin slabs lying side by side", 500,
-        r => r with { Width = 3.2f, Height = 0.09f, Depth = 2.4f, Slope = 3, Stones = 0.4f, Opening = 0.4f, Lichen = 0.15f, Colors = 0.5f }, (r, heap, random) => Paving(r, heap, random, 7 + (int)(r.Stones * 26), 0.03f, 0.3f), "limestone", "opening");
+        r => r with { Width = 3.2f, Height = 0.09f, Depth = 2.4f, Slope = 3, Stones = 0.4f, Opening = 0.4f, Lichen = 0.15f, Colors = 0.5f }, (r, heap, random) => Paving(r, heap, random, Few(r, 7 + (int)(r.Stones * 26)), 0.03f, 0.3f), "limestone", "opening");
 
     public static readonly RockKind Pavement = Of("limestone_pavement", "Limestone pavement", "Surfaces", "Flat blocks (clints) between deep gaps (grikes) that rain has widened", 1100,
-        r => r with { Width = 7, Height = 0.7f, Depth = 5.5f, Slope = 6, Stones = 0.5f, Opening = 0.5f, Moss = 0.15f }, (r, heap, random) => Paving(r, heap, random, 14 + (int)(r.Stones * 34), 0.05f, 0.42f), "limestone", "opening");
+        r => r with { Width = 7, Height = 0.7f, Depth = 5.5f, Slope = 6, Stones = 0.5f, Opening = 0.5f, Moss = 0.15f }, (r, heap, random) => Paving(r, heap, random, Few(r, 14 + (int)(r.Stones * 34)), 0.05f, 0.42f), "limestone", "opening");
 
     // ---------------------------------------------------------------- set by people
 
@@ -228,19 +230,29 @@ internal static class Piles
         {
             float w = r.Width / 2, d = r.Depth / 2, h = r.Height;
             // A core keeps out the light between the stones.
-            var core = heap.Add(new Stone { Tone = 0.55f, Keep = true, Foot = true }.Around(Cone(random, w * 0.66f, d * 0.66f, h * 0.66f)));
-            // Low-poly ones have fewer and larger stones, or their budget would leave holes.
-            int count = (int)((26 + r.Stones * 60) * (r.Style == Style.LowPoly ? 0.5f : 1));
-            float size = MathF.Min(w, d) * 1.9f / MathF.Sqrt(count);
-            for (int i = 0; i < count; i++)
+            heap.Add(new Stone { Tone = 0.55f, Keep = true, Foot = true }.Around(Cone(random, w * 0.7f, d * 0.7f, h * 0.72f)));
+            // Laid in rings by hand: flat stones, their long side along the ring, each ring a little smaller than the one below.
+            int rings = r.Style switch { Style.Realistic => 6 + (int)(r.Stones * 6), Style.Stylized => 4 + (int)(r.Stones * 4), _ => 3 + (int)(r.Stones * 3) };
+            float thick = h * 0.86f / rings, piece = MathF.Min(w, d) * (Bold(r) ? 0.66f : 0.5f) * (1.15f - r.Stones * 0.3f);
+            for (int k = 0; k < rings; k++)
             {
-                // From the ground up, closer and closer to the middle.
-                float up = 1 - MathF.Sqrt(1 - i / (count - 1f)), a = i * 2.39996f + random.Around(0.3f), far = 0.8f * Narrower(up), s = size * random.Between(0.75f, 1.2f) * (1 - up * 0.25f);
-                var half = new Vector3(s, s * random.Between(0.42f, 0.62f), s * random.Between(0.75f, 1));
-                var stone = new Stone { Tone = Tone(random), Foot = up < 0.1f }.Cut(Small(r, random, half), Bevel(r, half)).Turned(Quaternion.CreateFromYawPitchRoll(-a + random.Around(0.4f), random.Around(0.15f), random.Around(0.15f))).Moved(new Vector3(MathF.Cos(a) * far * w, up * h * 0.7f + half.Y * 0.25f, MathF.Sin(a) * far * d));
-                // The last one lies on top of all, and the upper ones have to touch what is below them.
-                if (up < 0.5f) heap.Add(stone); else heap.Drop(stone.Moved(new Vector3(0, h * 3, 0)), s * (i == count - 1 ? 0.2f : 0.35f), onto: i == count - 1 ? null : o => o == core);
+                float up = (k + 0.5f) / rings, wide = 0.98f - up * 0.66f, size = piece * (1 - up * (Bold(r) ? 0.45f : 0.3f));
+                int count = Math.Max(2, (int)MathF.Round(MathF.PI * (w + d) * wide * 0.82f / (size * 1.25f)));
+                float turn = random.Between(0, MathF.Tau);
+                for (int i = 0; i < count; i++)
+                {
+                    float a = turn + (i + random.Around(0.12f)) * MathF.Tau / count;
+                    var half = new Vector3(size * random.Between(0.62f, 0.85f), thick * random.Between(0.6f, 0.8f), size * random.Between(0.45f, 0.6f));
+                    var way = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
+                    heap.Add(Picked(new Stone { Tone = Tone(random), Foot = k == 0, Keep = k == rings - 1 }, half).Turned(Quaternion.CreateFromYawPitchRoll(MathF.PI / 2 - a + random.Around(0.15f), random.Around(0.09f), random.Around(0.09f)))
+                        .Moved(way * new Vector3(MathF.Max(w * wide - half.Z, half.Z * 0.5f), 0, MathF.Max(d * wide - half.Z, half.Z * 0.5f)) + new Vector3(0, (k + 0.45f) * thick, 0)));
+                }
             }
+            // One on top to finish it.
+            var last = new Vector3(piece * 0.56f, piece * 0.2f, piece * 0.46f);
+            heap.Drop(Picked(new Stone { Tone = 1.08f, Keep = true }, last).Turned(Quaternion.CreateFromYawPitchRoll(random.Around(3), random.Around(0.08f), random.Around(0.08f))).Moved(new Vector3(0, h * 3, 0)), last.Y * 0.2f);
+
+            Stone Picked(Stone s, Vector3 half) => s.Cut(Cuts.Plate(random, half, 0.05f + r.Chips * 0.12f, Bold(r) ? 5 : 4, 2), Bevel(r, half));
         });
 
     // ---------------------------------------------------------------- minerals
@@ -251,10 +263,10 @@ internal static class Piles
             float w = r.Width / 2, d = r.Depth / 2, h = r.Height;
             var bed = new Vector3(w * 0.72f, h * 0.24f, d * 0.72f);
             heap.Add(new Stone { Tone = Tone(random), Keep = true, Foot = true }.Cut(Rough(r, random, bed), Bevel(r, bed)));
-            int count = 6 + (int)(r.Stones * 20);
+            int count = Few(r, 6 + (int)(r.Stones * 20), 0.65f);
             for (int i = 0; i < count; i++)
             {
-                float share = i / (float)count, a = i * 2.39996f + random.Around(0.4f), lean = MathF.Sqrt(share) * random.Between(0.75f, 1.05f), high = h * (1.02f - share * 0.62f) * random.Between(0.8f, 1), wide = MathF.Min(w, d) * (0.17f - share * 0.1f) * random.Between(0.8f, 1.2f);
+                float share = i / (float)count, a = i * 2.39996f + random.Around(0.4f), lean = MathF.Sqrt(share) * random.Between(0.75f, 1.05f), high = h * (1.02f - share * 0.62f) * random.Between(0.8f, 1), wide = MathF.Min(w, d) * (Bold(r) ? 1.3f : 1) * (0.17f - share * 0.1f) * random.Between(0.8f, 1.2f);
                 var way = new Vector3(MathF.Sin(lean) * MathF.Cos(a), MathF.Cos(lean), MathF.Sin(lean) * MathF.Sin(a));
                 heap.Add(new Stone { Mineral = true, Tone = Tone(random), Keep = i < 5 }.Cut(Cuts.Crystal(random, wide, high), 0).Turned(Up(way)).Moved(new Vector3(way.X * w * 0.18f, h * 0.02f, way.Z * d * 0.18f)));
             }
@@ -272,7 +284,7 @@ internal static class Piles
             var tip = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.95f);
             var up = new Vector3(0, half.Z * 0.8f, 0);
             heap.Add(new Stone { Convex = false, Keep = true, Tone = 1, Lined = (s, t) => t >= lining[s.Count] }.From(Bowl(16, 5), Bowl(11, 3), Bowl(7, 2)).Turned(tip).Moved(up));
-            int count = 30 + (int)(r.Stones * 70);
+            int count = Few(r, 30 + (int)(r.Stones * 70));
             for (int i = 0; i < count; i++)
             {
                 float y = -(i + 0.5f) / count, a = i * 2.39996f, flat = MathF.Sqrt(1 - y * y), size = half.X * random.Between(0.12f, 0.24f) * MathF.Sqrt(50f / count + 0.3f);
@@ -314,8 +326,12 @@ internal static class Piles
 
     // ---------------------------------------------------------------- what they share
 
+    /// <summary>Stylized and low-poly heaps have fewer and larger stones, not only another surface.</summary>
+    private static bool Bold(RockRecipe r) => r.Style != Style.Realistic;
+    private static int Few(RockRecipe r, int count, float share = 0.6f) => Bold(r) ? (int)MathF.Ceiling(count * share) : count;
+
     private static float Tone(Rng random) => random.Between(0.86f, 1.12f);
-    private static float Bevel(RockRecipe r, Vector3 half) => MathF.Min(half.X, MathF.Min(half.Y, half.Z)) * Geo.Lerp(0.05f, 0.2f, r.Rounding);
+    private static float Bevel(RockRecipe r, Vector3 half) => MathF.Min(half.X, MathF.Min(half.Y, half.Z)) * Geo.Lerp(0.05f, 0.2f, r.Rounding) * (Bold(r) ? 1.4f : 1);
     private static Quaternion Turn(Rng random, float lean) => Quaternion.CreateFromYawPitchRoll(random.Around(MathF.PI), random.Around(lean), random.Around(lean));
 
     /// <summary>Turns something that points up into another direction.</summary>
@@ -326,10 +342,10 @@ internal static class Piles
     }
 
     /// <summary>Sharp and uneven when frost broke it, nearly an egg when it was rolled.</summary>
-    private static List<Vector4> Rough(RockRecipe r, Rng random, Vector3 half) => Cuts.Boulder(random, half, 9 + (int)(r.Rounding * 5), Geo.Lerp(0.76f - r.Chips * 0.2f, 0.94f, r.Rounding * r.Rounding), 0.97f);
+    private static List<Vector4> Rough(RockRecipe r, Rng random, Vector3 half) => Cuts.Boulder(random, half, (Bold(r) ? 7 : 9) + (int)(r.Rounding * 5), Geo.Lerp(0.76f - r.Chips * 0.2f, 0.94f, r.Rounding * r.Rounding), 0.97f);
 
     /// <summary>A stone with few faces, which still looks like one with a dozen triangles.</summary>
-    private static List<Vector4> Small(RockRecipe r, Rng random, Vector3 half) => r.Rounding > 0.8f ? Cuts.Boulder(random, half, 11, 0.86f, 0.98f) : Cuts.Block(random, half, 0.22f + r.Chips * 0.2f, 1 + (int)(random.Next() * 2));
+    private static List<Vector4> Small(RockRecipe r, Rng random, Vector3 half) => r.Rounding > 0.8f ? Cuts.Boulder(random, half, 11, 0.86f, 0.98f) : Chunk(r, random, half).Item2;
 
     private static void Try(Func<Stone> make, Heap heap) { try { heap.Add(make()); } catch (InvalidOperationException) { } } // a block that the others leave no room for
 
@@ -337,6 +353,7 @@ internal static class Piles
     private static void Rubble(RockRecipe r, Heap heap, Rng random, int count, float innerX, float innerZ, float outerX, float outerZ, float size)
     {
         if (r.Stones <= 0.02f) return;
+        if (Bold(r)) (count, size) = (Few(r, count, 0.55f), size * 1.3f);
         for (int i = 0; i < count; i++)
         {
             float a = i * 2.39996f + random.Around(0.5f), far = MathF.Sqrt(random.Next()), s = size * MathF.Pow(random.Between(0.35f, 1), 1.6f);
@@ -375,16 +392,44 @@ internal static class Piles
 
     /// <summary>Lets stones fall on a mound, large ones first. They pass through each other: a stone that rests on others would pile up into a tower.</summary>
     /// <param name="range">How many times larger the largest ones are than the smallest.</param>
-    private static void Strew(RockRecipe r, Heap heap, Rng random, int count, float size, float range, float sunk)
+    /// <param name="rolled">How many of them are round, from 0 to 1. The others are cut by <paramref name="shape"/>.</param>
+    /// <param name="sorted">Large ones lie in front, as at the foot of a slope.</param>
+    private static void Strew(RockRecipe r, Heap heap, Rng random, int count, float size, float range, float sunk, float rolled, Func<RockRecipe, Rng, Vector3, (Vector3 Half, List<Vector4> Planes)> shape, bool sorted = false)
     {
         float w = r.Width / 2, d = r.Depth / 2;
+        var soil = heap.Stones.First(s => s.Soil);
+        if (Bold(r)) (count, size) = ((int)(count * 0.55f), size * 1.32f);
         for (int i = 0; i < count; i++)
         {
-            float s = size * Geo.Lerp(range, 1, MathF.Pow((i + 0.5f) / count, 0.35f)) * random.Between(0.8f, 1.15f), a = i * 0.75488f % 1 * MathF.Tau, far = MathF.Sqrt((i * 0.56984f + 0.31f) % 1) * 0.95f;
-            var half = new Vector3(s, s * random.Between(0.5f, 0.85f), s * random.Between(0.65f, 1));
+            float share = (i + 0.5f) / count, s = size * Geo.Lerp(range, 1, MathF.Pow(share, 0.35f)) * random.Between(0.8f, 1.15f), a = i * 0.75488f % 1 * MathF.Tau, far = MathF.Sqrt((i * 0.56984f + 0.31f) % 1) * 0.95f;
+            if (sorted && MathF.Sin(a) > 0 != random.Next() > share) a = -a;
+            // At the crest a large flat one would stick out, in front it hides the edge of the bed.
+            if (sorted) far = MathF.Sin(a) > 0 ? MathF.Sqrt(far) : far * (share < 0.25f ? 0.6f : 0.9f);
             float x = MathF.Cos(a) * far * (w - s), z = MathF.Sin(a) * far * (d - s);
-            heap.Drop(new Stone { Tone = random.Between(0.72f, 1.2f), Foot = far > 0.8f }.Cut(Small(r, random, half), Bevel(r, half)).Turned(Turn(random, 0.3f)).Moved(new Vector3(x, r.Height * 6 + s * 4, z)), half.Y * 2 * sunk, onto: o => o.Soil);
+            var stone = new Stone { Tone = random.Between(0.72f, 1.2f), Foot = far > 0.8f, Round = random.Next() < rolled };
+            var half = new Vector3(s, s * random.Between(0.55f, 0.85f), s * random.Between(0.7f, 1));
+            if (stone.Round) stone.Around(Cuts.Rolled(random, half, s > size * 1.8f ? 14 : 10, 0.15f + r.Chips * 0.5f));
+            else { (half, var planes) = shape(r, random, half); stone.Cut(planes, Bevel(r, half)); }
+            heap.Drop(stone.Turned(Up(Out(x, z)) * Turn(random, 0.16f)).Moved(new Vector3(x, r.Height * 6 + s * 4, z)), half.Y * 2 * sunk, onto: o => o == soil);
         }
+
+        // Which way the ground faces there.
+        Vector3 Out(float x, float z)
+        {
+            float e = MathF.Min(w, d) * 0.12f;
+            float? High(float px, float pz) => soil.Along(px, pz)?.High;
+            return High(x - e, z) is { } left && High(x + e, z) is { } right && High(x, z - e) is { } back && High(x, z + e) is { } front ? Vector3.Normalize(new Vector3(left - right, 2.8f * e, back - front)) : Vector3.UnitY;
+        }
+    }
+
+    /// <summary>A lump with no two sides alike.</summary>
+    private static (Vector3, List<Vector4>) Chunk(RockRecipe r, Rng random, Vector3 half) => (half, Cuts.Block(random, half, 0.3f + r.Chips * 0.25f, 2 + (int)(random.Next() * 2)));
+
+    /// <summary>A flat, sharp piece.</summary>
+    private static (Vector3, List<Vector4>) Splinter(RockRecipe r, Rng random, Vector3 half)
+    {
+        half = new(half.X * 1.1f, half.X * random.Between(0.3f, 0.6f), half.Z * 0.85f);
+        return (half, Cuts.Plate(random, half, 0.15f + r.Chips * 0.4f, 4, 3));
     }
 
     /// <summary>Places on a shaken grid, so that the pieces between them are alike in size, but not in shape.</summary>

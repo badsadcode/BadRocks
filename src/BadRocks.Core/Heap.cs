@@ -22,6 +22,8 @@ public sealed class Stone
     public bool Keep { get; init; }
     /// <summary>Stands in the ground and needs a foot that a slope does not uncover.</summary>
     public bool Foot { get; init; }
+    /// <summary>Rolled until it has no edges left, so it is shaded smooth.</summary>
+    public bool Round { get; init; }
     /// <summary>Only convex stones can hide what is inside them.</summary>
     public bool Convex { get; init; } = true;
 
@@ -216,7 +218,8 @@ public sealed class Heap(RockRecipe recipe, float sharpest = 0)
     public Heap Fit()
     {
         var r = recipe;
-        var all = Stones.SelectMany(s => s.Levels[0].Points).Where(p => p.Y >= 0).ToList();
+        // The edge of a bed lies just below the ground, but it is as wide as the heap.
+        var all = Stones.SelectMany(s => s.Levels[0].Points.Where(p => s.Soil || p.Y >= 0)).ToList();
         Vector3 min = all.Aggregate(Vector3.Min), max = all.Aggregate(Vector3.Max), middle = (min + max) / 2;
         var by = new Vector3(r.Width, r.Height, r.Depth) / Vector3.Max(max - min with { Y = 0 }, new(1e-4f));
         foreach (var s in Stones)

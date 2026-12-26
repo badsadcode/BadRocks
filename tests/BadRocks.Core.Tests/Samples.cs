@@ -15,17 +15,23 @@ internal static class Samples
 
     public static readonly Style[] Styles = Enum.GetValues<Style>();
 
-    /// <summary>Every kind in every style.</summary>
-    public static IEnumerable<RockRecipe> Usual => from k in RockKind.All from s in Styles select RockRecipe.Of(k.Id, null, s);
+    /// <summary>With BADROCKS_QUICK=1 the same checks run over fewer rocks: for everyday work, not before a commit.</summary>
+    private static readonly bool Quick = Environment.GetEnvironmentVariable("BADROCKS_QUICK") == "1";
+
+    /// <summary>All of them, or one in <paramref name="each"/> in a quick run.</summary>
+    public static IEnumerable<T> Some<T>(IEnumerable<T> all, int each) => Quick ? all.Where((_, i) => i % each == 0) : all;
+
+    /// <summary>Every kind in every style. A quick run takes one in four, so that kinds and styles take turns.</summary>
+    public static IEnumerable<RockRecipe> Usual => Some(from k in RockKind.All from s in Styles select RockRecipe.Of(k.Id, null, s), 4);
 
     /// <summary>Every kind from two rock types, and all types in turn.</summary>
-    public static IEnumerable<RockRecipe> Types => from i in Enumerable.Range(0, RockKind.All.Length) from j in Enumerable.Range(0, 2) let k = RockKind.All[i] let t = RockType.All[(i + j * 5) % RockType.All.Length] select RockRecipe.Of(k.Id, t.Id, (t.Id.Length & 1) == 0 ? Style.Realistic : Style.Stylized, 11);
+    public static IEnumerable<RockRecipe> Types => Some(from i in Enumerable.Range(0, RockKind.All.Length) from j in Enumerable.Range(0, 2) let k = RockKind.All[i] let t = RockType.All[(i + j * 5) % RockType.All.Length] select RockRecipe.Of(k.Id, t.Id, (t.Id.Length & 1) == 0 ? Style.Realistic : Style.Stylized, 11), 5);
 
     /// <summary>All sliders anywhere, sizes up to three times larger or smaller than usual.</summary>
     public static IEnumerable<RockRecipe> Wild(int each)
     {
-        foreach (var kind in RockKind.All)
-            for (int i = 0; i < each; i++)
+        foreach (var (kind, first) in RockKind.All.Select((k, i) => (k, i)))
+            for (int i = Quick ? first % each : 0; i < each; i += Quick ? each * 2 : 1)
             {
                 var random = Rng.For((ulong)i + 1, "wild " + kind.Id);
                 var r = RockRecipe.Of(kind.Id, RockType.All[(int)(random.Next() * (RockType.All.Length - 0.01f))].Id, Styles[i % 3], (ulong)i + 100);
