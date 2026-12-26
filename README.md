@@ -1,0 +1,46 @@
+# BadRocks
+
+Makes rocks for games: 47 kinds, from cobbles, scree and balanced rocks to cliffs with caves, natural bridges, lava, dripstone, crystals and dolmens. From eight rock types, in a realistic, a stylized and a low-poly style. The same recipe always gives the same rock.
+
+![Every kind, stylized](docs/images/kinds.png)
+
+- **Cheap.** Half of the kinds take less than 1000 triangles close up in the realistic style, 660 stylized and 320 low-poly. The extremes are a realistic cobble with 130 and a large, overgrown karst tower with 2850. Up to three coarser levels follow. One material, and another one for each of moss or snow, veins, crystals and gravel. All rocks of one type and style share three small textures.
+- **Ready to place.** The origin is on the ground, and the foot goes deep enough for the slope you ask for.
+- **Solid.** Closed surfaces with normals pointing out. Loose rocks get a convex body, formations one to walk on and through.
+- **Cliffs that fit.** Pieces of one family, those with a window or a cave included, meet without a gap or a line, at every level of detail, with corners of any angle.
+
+![Six arches and six sea stacks that differ only in their seeds](docs/images/seeds.png)
+
+![Cliff pieces with different seeds, widths and corners](docs/images/cliff.png)
+
+## Use
+
+Needs the .NET 10 SDK.
+
+```powershell
+dotnet run --project src/BadRocks.App -c Release
+```
+
+Pick a rock at the left, change its rock type and style, drag sliders, press **Export GLB**. **Five seeds** shows a row of relatives; cliff pieces stand joined there.
+
+The command line does the same for many rocks at once:
+
+```powershell
+dotnet run --project src/BadRocks.Cli -c Release -- make boulder --rock basalt --style stylized --count 5 --set moss=0.4 --out rocks
+dotnet run --project src/BadRocks.Cli -c Release -- batch godot/check.json --godot --out rocks
+dotnet run --project src/BadRocks.Cli -c Release -- help
+```
+
+## More
+
+- [docs/kinds.md](docs/kinds.md): every kind of rock and what it is
+- [docs/format.md](docs/format.md): what is in the exported files, and how a game should use them
+- [docs/design.md](docs/design.md): how it works inside, and why
+
+## Tests
+
+```powershell
+dotnet test
+```
+
+They take about eight minutes. `godot/` holds a second check that loads real exports in Godot 4.8 and sends a person through the arches, into the caves and along the cliffs; `godot/check.gd` says how to run it.

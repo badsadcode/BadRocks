@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>badrocks</AssemblyName><RootNamespace>BadRocks.Cli</RootNamespace><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
+    <ProjectReference Include="../BadRocks.Rendering/BadRocks.Rendering.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,107 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:BadRocks.App"
+        x:Class="BadRocks.App.MainWindow"
+        Title="BadRocks" Width="1520" Height="940" MinWidth="1100" MinHeight="640"
+        Background="{StaticResource Night}" WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,*" ColumnDefinitions="336,*,300">
+
+    <Border Grid.ColumnSpan="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="14,8">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <TextBlock Text="BadRocks" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,24,0" />
+        <TextBox x:Name="NameBox" Grid.Column="1" Width="180" VerticalContentAlignment="Center" PlaceholderText="Rock name" ToolTip.Tip="Used for the exported file names" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0">
+          <Button x:Name="UndoButton" Content="Undo" ToolTip.Tip="Ctrl+Z" />
+          <Button x:Name="RedoButton" Content="Redo" ToolTip.Tip="Ctrl+Y" />
+          <TextBlock x:Name="StatusText" Classes="muted" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+          <Button x:Name="OpenButton" Content="Open recipe" ToolTip.Tip="Ctrl+O" />
+          <Button x:Name="SaveButton" Content="Save recipe" ToolTip.Tip="Ctrl+S" />
+          <Button x:Name="ExportButton" Classes="primary" Content="Export GLB">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Width="320" Spacing="4" Margin="4">
+                  <CheckBox x:Name="LevelsBox" Content="Coarser levels of detail" IsChecked="True" ToolTip.Tip="Up to three more models for the distance" />
+                  <CheckBox x:Name="CollisionBox" Content="Collision model" IsChecked="True" ToolTip.Tip="A small model for physics in a file of its own" />
+                  <CheckBox x:Name="GodotBox" Content="Collision inside the model, for Godot" ToolTip.Tip="Godot turns it into a static body when it imports the file" />
+                  <CheckBox x:Name="InsideBox" Content="Textures inside each model" ToolTip.Tip="Without this, all rocks of one type and style share three PNG files" />
+                  <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto" RowSpacing="6" Margin="0,6,0,0">
+                    <TextBlock Text="Texture size" VerticalAlignment="Center" />
+                    <ComboBox x:Name="TextureList" AutomationProperties.Name="Texture size" Grid.Column="1" SelectedIndex="1" HorizontalAlignment="Stretch"><ComboBoxItem Content="512" /><ComboBoxItem Content="1024" /><ComboBoxItem Content="2048" /></ComboBox>
+                    <TextBlock Grid.Row="1" Text="How many" VerticalAlignment="Center" />
+                    <NumericUpDown x:Name="CountBox" AutomationProperties.Name="How many" Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="100" Value="1" FormatString="0" ToolTip.Tip="More than one: this seed and the ones after it" />
+                  </Grid>
+                  <Button x:Name="ExportNowButton" Classes="primary" Content="Choose folder and export" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,8,0,0" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="4*" MinHeight="120" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="5*" MinHeight="140" /></Grid.RowDefinitions>
+        <TextBlock Classes="group" Text="Start from" Margin="12,12,16,4" />
+        <ScrollViewer Grid.Row="1"><StackPanel x:Name="PresetList" Margin="9,0,16,4" /></ScrollViewer>
+        <GridSplitter Grid.Row="2" Height="5" ResizeDirection="Rows" Background="{StaticResource Line}" ToolTip.Tip="Drag for more rocks or more settings" />
+        <StackPanel Grid.Row="3" Margin="12,0,16,8">
+          <Grid ColumnDefinitions="78,*" RowDefinitions="Auto,Auto" RowSpacing="6" Margin="0,10,0,0">
+            <TextBlock Text="Rock type" VerticalAlignment="Center" />
+            <ComboBox x:Name="TypeList" AutomationProperties.Name="Rock type" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="Changes the colours, the texture, and how it breaks and wears" />
+            <TextBlock Grid.Row="1" Text="Style" VerticalAlignment="Center" />
+            <ListBox x:Name="StyleList" AutomationProperties.Name="Style" Grid.Row="1" Grid.Column="1" Classes="segments" HorizontalAlignment="Left"><ListBoxItem Content="Stylized" /><ListBoxItem Content="Realistic" /><ListBoxItem Content="Low-poly" /></ListBox>
+          </Grid>
+          <Grid ColumnDefinitions="78,*,Auto,Auto" Margin="0,8,0,0">
+            <TextBlock Text="Seed" VerticalAlignment="Center" />
+            <NumericUpDown x:Name="SeedBox" AutomationProperties.Name="Seed" Grid.Column="1" Minimum="0" Maximum="999999999" FormatString="0" ShowButtonSpinner="False" MinWidth="0" VerticalContentAlignment="Center" />
+            <Button x:Name="ShuffleButton" Grid.Column="2" Content="Shuffle" Margin="6,0,4,0" ToolTip.Tip="Ctrl+R. Another rock from the same settings" />
+            <ContentControl x:Name="SeedLock" Grid.Column="3" VerticalAlignment="Center" />
+          </Grid>
+          <Button x:Name="SurpriseButton" Content="Surprise me" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,8,0,0" ToolTip.Tip="Ctrl+Shift+R. Random settings too, except the locked ones" />
+        </StackPanel>
+        <ScrollViewer Grid.Row="4"><app:ParameterPanel x:Name="Parameters" Margin="12,0,16,14" /></ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" Grid.Column="1" ClipToBounds="True">
+      <app:RockViewport x:Name="View" />
+      <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="8" Background="#D01B2025" CornerRadius="7" Padding="6">
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <Button x:Name="QuarterButton" Content="Quarter" ToolTip.Tip="1, or double-click the picture" /><Button x:Name="FrontButton" Content="Front" ToolTip.Tip="2" /><Button x:Name="SideButton" Content="Side" ToolTip.Tip="3" />
+          <Button x:Name="BackButton" Content="Back" ToolTip.Tip="4" /><Button x:Name="TopButton" Content="Top" ToolTip.Tip="5" />
+          <Border Width="1" Background="{StaticResource Line}" Margin="4,2" />
+          <ToggleButton x:Name="RowButton" Content="Five seeds" CornerRadius="5" Padding="10,5" ToolTip.Tip="This seed and the next four in a row. Cliff pieces stand joined, as in a game" />
+        </StackPanel>
+      </Border>
+      <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="8" Background="#D01B2025" CornerRadius="7" Padding="10,5">
+        <TextBlock Classes="muted" Text="Drag to turn · right-drag to move · wheel to zoom · double-click to reset" />
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="1" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+      <ScrollViewer>
+        <StackPanel Margin="14,0,16,14">
+          <TextBlock Classes="group" Text="Show" />
+          <CheckBox x:Name="ShowPerson" Content="Person, 1.8 m" IsChecked="True" />
+          <CheckBox x:Name="ShowCollision" Content="Collision" ToolTip.Tip="The simple body that physics uses" />
+          <Grid ColumnDefinitions="92,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="5" Margin="0,6,0,0">
+            <TextBlock Text="Detail" VerticalAlignment="Center" />
+            <ComboBox x:Name="LevelList" AutomationProperties.Name="Detail" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch" ToolTip.Tip="Levels of detail in the exported files">
+              <ComboBoxItem Content="By distance" /><ComboBoxItem Content="Level 0, closest" /><ComboBoxItem Content="Level 1" /><ComboBoxItem Content="Level 2" /><ComboBoxItem Content="Level 3, farthest" />
+            </ComboBox>
+            <TextBlock Grid.Row="1" Text="Drawing" VerticalAlignment="Center" />
+            <ComboBox x:Name="ModeList" AutomationProperties.Name="Drawing" Grid.Row="1" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch"><ComboBoxItem Content="Shaded" /><ComboBoxItem Content="Triangles" /><ComboBoxItem Content="Clay" /></ComboBox>
+            <TextBlock Grid.Row="2" x:Name="SlopeLabel" Text="Ground, 0°" VerticalAlignment="Center" />
+            <Slider x:Name="SlopeSlider" AutomationProperties.Name="Slope of the ground" Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="45" ToolTip.Tip="Tilts the ground, to see whether the foot stays hidden" />
+          </Grid>
+          <TextBlock Classes="group" Text="This rock" />
+          <Grid ColumnDefinitions="Auto,*" x:Name="Facts" />
+          <TextBlock x:Name="AboutText" Classes="muted" TextWrapping="Wrap" Margin="0,12,0,0" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</Window>
