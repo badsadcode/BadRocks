@@ -43,9 +43,9 @@ internal sealed unsafe class Snapshot : IDisposable
     }
 
     /// <summary>One rock, filling the picture.</summary>
-    public CoreImage Portrait(Rock rock, int width, int height, Func<View, View>? change = null, float yaw = 0.6f, float pitch = 0.26f)
+    public CoreImage Portrait(Rock rock, int width, int height, Func<View, View>? change = null, float yaw = 0.6f, float pitch = 0.26f, Dug dug = Dug.Free)
     {
-        var scene = new[] { Placed.Of(rock) };
+        var scene = Scenes.Row([rock], dug);
         var (min, max) = Scenes.Bounds(scene);
         var view = View.Of(min, max, width, height, yaw, pitch) with { Level = 0 };
         return Take(scene, change?.Invoke(view) ?? view).Picture;

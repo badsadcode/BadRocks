@@ -7,7 +7,7 @@ namespace BadRocks.Core.Tests;
 public class SurfaceTests
 {
     /// <summary>Every edge has two triangles that run along it in opposite directions, and the inside is inside.</summary>
-    private static string? Broken(Solid s)
+    internal static string? Broken(Solid s)
     {
         var edges = new HashSet<(int, int)>();
         for (int t = 0; t < s.Triangles.Count; t += 3)
@@ -96,6 +96,8 @@ public class SurfaceTests
         {
             var (min, max) = Samples.Make(r).Bounds;
             if (RockKind.Get(r.Kind).Hangs) (min, max) = (-max, -min);
+            // For ore it is the height of the whole body, most of which is under the ground.
+            if (RockKind.Get(r.Kind).Mined) max.Y -= min.Y;
             // Wear takes something off; nothing may stick out far.
             Assert.True(max.Y > r.Height * 0.8f && max.Y < r.Height * 1.12f, $"{max.Y} m high: {r.Say()}");
             Assert.True(max.X - min.X > r.Width * 0.6f && max.X - min.X < r.Width * 1.15f, $"{max.X - min.X} m wide: {r.Say()}");
@@ -134,7 +136,7 @@ public class SurfaceTests
             float Apart(Solid a, Solid b)
             {
                 var probe = new SurfaceProbe(b);
-                var far = a.Points.Where(p => (RockKind.Get(r.Kind).Hangs ? -p.Y : p.Y) > 0 && !(RockKind.Get(r.Kind).Joins && p.Z < -r.Depth * 0.47f)).Select(probe.Distance).Order().ToList();
+                var far = a.Points.Where(p => RockKind.Get(r.Kind).Mined || (RockKind.Get(r.Kind).Hangs ? -p.Y : p.Y) > 0 && !(RockKind.Get(r.Kind).Joins && p.Z < -r.Depth * 0.47f)).Select(probe.Distance).Order().ToList();
                 return far.Count == 0 ? 0 : far[^1];
             }
         }

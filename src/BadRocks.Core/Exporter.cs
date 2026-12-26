@@ -37,37 +37,24 @@ public static class Exporter
         string shared = $"badrocks_{RockTexture.NameFor(r)}_{r.Style.ToString().ToLowerInvariant()}";
         byte[][] pictures = Pictures(texture, shared);
         // Moss, snow, veins and crystals have pictures that all rocks of a style share.
-        var skins = rock.Levels.SelectMany(l => l.Skins).Select(s => s.Name).Distinct().ToDictionary(s => s, s => Pictures(RockTexture.For(s, r.Style, options.TextureSize), SkinName(s)));
+        var skins = rock.Levels.Concat(rock.Chunks.Concat(rock.Lumps).Select(p => p.Look)).SelectMany(l => l.Skins).Select(s => s.Name).Distinct().ToDictionary(s => s, s => Pictures(RockTexture.For(s, r.Style, options.TextureSize), SkinName(s)));
         string SkinName(string skin) => $"badrocks_{skin}_{r.Style.ToString().ToLowerInvariant()}";
 
         var levels = new JsonArray();
         for (int level = 0; level < (options.Levels ? rock.Levels.Count : 1); level++)
         {
             var glb = new Glb();
-            int[] ids = Textures(pictures, shared);
-            float gloss = Gloss(r.Wet);
-            string material = (texture is null ? "badrocks_lowpoly" : shared) + (gloss < 1 ? $"_wet{MathF.Round((1 - gloss) * 100)}" : "");
-            int surface = texture is null ? glb.PlainMaterial(material, 0.9f * gloss) : glb.Material(material, ids[0], ids[1], ids[2], gloss);
             var from = rock.Levels[level];
-            (Vertex[], int[], int?)[] parts = [(from.Vertices, from.Indices, surface)];
-            foreach (var skin in from.Skins)
-            {
-                string called = SkinName(skin.Name);
-                int[] own = Textures(skins[skin.Name], called);
-                parts = [.. parts, (skin.Vertices, skin.Indices, own.Length == 0 ? glb.PlainMaterial(called, skin.Torn ? 0.6f : 0.2f) : glb.Material(called, own[0], own[1], own[2], 1, skin.Torn))];
-            }
-            int root = glb.Node(NodeName(name), null, glb.Mesh(name, parts), extras: level == 0 ? new JsonObject { ["rock"] = About(rock) } : null);
-            if (options is { Godot: true, Collision: true } && level == 0) glb.Node("body" + (rock.Convex ? "-convcolonly" : "-colonly"), root, Body(glb, rock));
+            int root = glb.Node(NodeName(name), null, Looks(glb, [])(name, from), extras: level == 0 ? new JsonObject { ["rock"] = About(rock) } : null);
+            if (options is { Godot: true, Collision: true } && level == 0) glb.Node("body" + (rock.Convex ? "-convcolonly" : "-colonly"), root, Body(glb, rock.Body));
             string file = level == 0 ? name + ".glb" : $"{name}_lod{level}.glb";
             Write(file, glb.Build());
-            levels.Add(new JsonObject { ["model"] = file, ["triangles"] = from.Triangles, ["skins"] = new JsonObject([.. from.Skins.Select(s => KeyValuePair.Create(s.Name, (JsonNode?)s.Triangles))]), ["error"] = Short(from.Error), ["until"] = Short(from.Until) });
-
-            int[] Textures(byte[][] all, string of) => [.. all.Select((p, i) => glb.Texture(of + "_" + kinds[i], options.TexturesInside ? p : null, options.TexturesInside ? null : $"{of}_{kinds[i]}.png"))];
+            levels.Add(new JsonObject { ["model"] = file, ["triangles"] = from.Triangles, ["skins"] = Skins(from), ["error"] = Short(from.Error), ["until"] = Short(from.Until) });
         }
         if (options.Collision)
         {
             var glb = new Glb();
-            glb.Node(NodeName(name), null, Body(glb, rock));
+            glb.Node(NodeName(name), null, Body(glb, rock.Body));
             Write(name + "_collision.glb", glb.Build());
         }
         var json = new JsonObject
@@ -77,10 +64,63 @@ public static class Exporter
             ["recipe"] = r.ToNode(),
         };
         if (options.Collision) json["collision"] = new JsonObject { ["model"] = name + "_collision.glb", ["shape"] = rock.Convex ? "convex" : "surface", ["triangles"] = rock.Body.Count };
+        if (rock.Kind.Mined)
+        {
+            json["deposit"] = new JsonObject { ["mineral"] = r.Mineral, ["height"] = Short(r.Height), ["showing"] = Short(r.Showing), ["buried"] = Short(rock.Buried) };
+            json["chunks"] = Pieces("chunk", rock.Chunks);
+            json["lumps"] = Pieces("lump", rock.Lumps);
+        }
         if (rock.Kind.Hangs) json["hangs"] = true;
         if (rock.Kind.Joins) json["ends"] = new JsonArray(End(-1), End(1));
         Write(name + ".rock.json", Encoding.UTF8.GetBytes(json.ToJsonString(new JsonSerializerOptions { WriteIndented = true })));
         return files;
+
+        // Makes meshes for one file. All of them share its materials.
+        Func<string, Level, int> Looks(Glb glb, Dictionary<string, int> known)
+        {
+            return (called, from) =>
+            {
+                float gloss = Gloss(r.Wet);
+                string material = (texture is null ? "badrocks_lowpoly" : shared) + (gloss < 1 ? $"_wet{MathF.Round((1 - gloss) * 100)}" : "");
+                return glb.Mesh(called, [(from.Vertices, from.Indices, Material(material, pictures, shared, 0.9f * gloss, gloss, false)),
+                    .. from.Skins.Select(s => (s.Vertices, s.Indices, (int?)Material(SkinName(s.Name), skins[s.Name], SkinName(s.Name), s.Torn ? 0.6f : 0.2f, 1, s.Torn)))]);
+            };
+
+            int Material(string called, byte[][] all, string of, float plain, float gloss, bool torn)
+            {
+                if (known.TryGetValue(called, out int id)) return id;
+                int[] ids = [.. all.Select((p, i) => glb.Texture(of + "_" + kinds[i], options.TexturesInside ? p : null, options.TexturesInside ? null : $"{of}_{kinds[i]}.png"))];
+                return known[called] = ids.Length == 0 ? glb.PlainMaterial(called, plain) : glb.Material(called, ids[0], ids[1], ids[2], gloss, torn);
+            }
+        }
+
+        // Chunks or lumps: one file with a node for each, and one with their bodies under the same names.
+        JsonObject Pieces(string called, IReadOnlyList<Piece> pieces)
+        {
+            Glb looks = new(), bodies = new();
+            var look = Looks(looks, []);
+            var list = new JsonArray();
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                var p = pieces[i];
+                string id = $"{called}_{i:00}";
+                // Lumps lie side by side in their file.
+                var at = called == "lump" ? new Vector3((i - (pieces.Count - 1) / 2f) * 0.5f, 0, 0) : p.At;
+                int node = looks.Node(id, null, look(id, p.Look), at);
+                if (options is { Godot: true, Collision: true }) looks.Node("body-convcolonly", node, Body(looks, p.Body));
+                bodies.Node(id, null, Body(bodies, p.Body), at);
+                var told = new JsonObject { ["node"] = id, ["at"] = Numbers(at), ["volume"] = Short(p.Volume), ["ore"] = Short(p.Ore), ["triangles"] = p.Look.Triangles };
+                if (called == "chunk") told["touches"] = new JsonArray([.. p.Touches.Select(t => (JsonNode)t)]);
+                list.Add(told);
+            }
+            var about = new JsonObject { ["model"] = $"{name}_{called}s.glb", ["triangles"] = pieces.Sum(p => p.Look.Triangles) };
+            Write($"{name}_{called}s.glb", looks.Build());
+            if (options.Collision) { about["collision"] = $"{name}_{called}s_collision.glb"; Write($"{name}_{called}s_collision.glb", bodies.Build()); }
+            about["pieces"] = list;
+            return about;
+        }
+
+        static JsonObject Skins(Level of) => new([.. of.Skins.Select(s => KeyValuePair.Create(s.Name, (JsonNode?)s.Triangles))]);
 
         byte[][] Pictures(RockTexture? of, string called)
         {
@@ -100,7 +140,7 @@ public static class Exporter
 
     private static JsonObject About(Rock rock) => new() { ["kind"] = rock.Recipe.Kind, ["type"] = rock.Recipe.Rock, ["style"] = rock.Recipe.Style.ToString().ToLowerInvariant(), ["buried"] = Short(rock.Buried), ["fitsSlope"] = Short(rock.Recipe.Slope) };
 
-    private static int Body(Glb glb, Rock rock) => glb.Mesh("body", ([.. rock.Body.Points.Select(p => new Vertex(p, Vector3.UnitY, default, 0))], [.. rock.Body.Triangles], null));
+    private static int Body(Glb glb, Solid body) => glb.Mesh("body", ([.. body.Points.Select(p => new Vertex(p, Vector3.UnitY, default, 0))], [.. body.Triangles], null));
 
     private static float Short(float v) => MathF.Round(v, 4);
     private static JsonArray Numbers(Vector3 v) => new(Short(v.X), Short(v.Y), Short(v.Z));

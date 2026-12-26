@@ -75,6 +75,13 @@ public sealed record Preset(string Id, string Label, RockRecipe Recipe)
         Of("standing_stone", "Standing stone", "standing_stone", "granite", r => r),
         Of("dolmen", "Dolmen", "dolmen", "granite", r => r),
         Of("cairn", "Cairn", "cairn", "granite", r => r),
+        Of("copper_deposit", "Copper deposit", "ore_deposit", "granite", r => r with { Seed = 4 }),
+        Of("tin_deposit", "Tin deposit", "ore_deposit", "granite", r => r with { Mineral = "tin", Seed = 6, Width = 6, Height = 3.8f, Depth = 5, Chunk = 1.3f, Budget = 1200, Showing = 0.3f }),
+        Of("iron_deposit", "Iron deposit", "ore_deposit", "basalt", r => r with { Mineral = "iron", Seed = 11, Width = 12, Height = 6.5f, Depth = 9, Chunk = 1.8f, Budget = 2400, Showing = 0 }),
+        Of("silver_deposit", "Silver deposit", "ore_deposit", "slate", r => r with { Mineral = "silver", Seed = 7, Width = 9, Height = 4.5f, Depth = 5, Budget = 1500, Showing = 0 }),
+        Of("coal_deposit", "Coal deposit", "ore_deposit", "limestone", r => r with { Mineral = "coal", Seed = 8, Width = 14, Height = 4, Depth = 8, Chunk = 1.7f, Vein = 0.8f, Budget = 2200, Showing = 0.15f }),
+        Of("salt_deposit", "Salt deposit", "ore_deposit", "chalk", r => r with { Mineral = "salt", Seed = 9, Width = 10, Height = 6, Depth = 9, Chunk = 1.8f, Vein = 1, Budget = 2000, Showing = 0.25f }),
+        Of("gold_deposit", "Gold deposit", "ore_deposit", "basalt", r => r with { Mineral = "gold", Seed = 10, Width = 5, Height = 3.5f, Depth = 4.5f, Chunk = 1.1f, Vein = 0.3f, Budget = 1200, Showing = 0.1f }),
         Of("organ_pipes", "Organ pipes", "basalt_columns", "basalt", r => r with { Height = 6, Width = 5, Depth = 3, Steps = 0.8f, Seed = 2 }),
     ];
 

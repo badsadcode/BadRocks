@@ -20,7 +20,7 @@ public sealed partial class MainWindow : Window
 
     private readonly EditorSession _session = new();
     private readonly List<(Button Tile, Preset Preset)> _presets = [];
-    private readonly Dictionary<string, TextBlock> _facts = [];
+    private readonly Dictionary<string, TextBlock> _facts = [], _factLabels = [];
     private string? _folder;
     private bool _updating, _closing;
     private FrameStats _stats;
@@ -31,13 +31,15 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         BuildPresets();
-        foreach (string fact in new[] { "Drawn", "Levels", "Shown up to", "Collision", "Size", "In the ground", "Material" }) AddFact(fact);
+        foreach (string fact in new[] { "Drawn", "Levels", "Shown up to", "Collision", "Size", "In the ground", "Chunks", "Material" }) AddFact(fact);
         Parameters.Bind(_session);
         SeedLock.Content = ParameterPanel.Lock(_session, "seed", "Seed");
         TypeList.ItemsSource = RockType.All.Select(t => t.Label).ToList();
 
         NameBox.TextChanged += (_, _) => { if (!_updating) _session.Edit("name", r => r with { Name = NameBox.Text ?? "" }); };
         SeedBox.ValueChanged += (_, e) => { if (!_updating && e.NewValue is { } v) _session.Edit("seed", r => r with { Seed = (ulong)v }); };
+        MineralList.ItemsSource = Mineral.All.Select(m => m.Label).ToList();
+        MineralList.SelectionChanged += (_, _) => { if (!_updating && MineralList.SelectedIndex >= 0) _session.Edit("mineral", r => r with { Mineral = Mineral.All[MineralList.SelectedIndex].Id }); };
         TypeList.SelectionChanged += (_, _) => { if (!_updating && TypeList.SelectedIndex >= 0) _session.Use(RockType.All[TypeList.SelectedIndex]); };
         StyleList.SelectionChanged += (_, _) => { if (!_updating && StyleList.SelectedIndex >= 0) _session.Use((Core.Style)StyleList.SelectedIndex); };
         UndoButton.Click += (_, _) => _session.Undo();
@@ -56,6 +58,8 @@ public sealed partial class MainWindow : Window
         LevelList.SelectionChanged += (_, _) => View.Change(v => v with { Level = LevelList.SelectedIndex - 1 });
         ModeList.SelectionChanged += (_, _) => View.Change(v => v with { Mode = (ViewMode)ModeList.SelectedIndex });
         SlopeSlider.ValueChanged += (_, e) => { SlopeLabel.Text = $"Ground, {e.NewValue:0}°"; View.Change(v => v with { Slope = (float)e.NewValue }); };
+
+        DugList.SelectionChanged += (_, _) => ShowRocks();
 
         View.Drawn += stats => { _stats = stats; ShowStats(); };
         View.Failed += Status;
@@ -101,6 +105,7 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(label, row); Grid.SetRow(value, row); Grid.SetColumn(value, 1);
         Facts.Children.Add(label); Facts.Children.Add(value);
         _facts[name] = value;
+        _factLabels[name] = label;
     }
 
     private void ShowRecipe()
@@ -111,6 +116,10 @@ public sealed partial class MainWindow : Window
         SeedBox.Value = r.Seed;
         TypeList.SelectedIndex = Array.FindIndex(RockType.All, t => t.Id == r.Rock);
         StyleList.SelectedIndex = (int)r.Style;
+        MineralList.SelectedIndex = Array.FindIndex(Mineral.All, m => m.Id == r.Mineral);
+        MineralLabel.IsVisible = MineralList.IsVisible = RockKind.Get(r.Kind).Mineral || r.Vein > 0;
+        DugLabel.IsVisible = DugList.IsVisible = RockKind.Get(r.Kind).Mined;
+        SlopeLabel.IsVisible = SlopeSlider.IsVisible = !RockKind.Get(r.Kind).Mined;
         UndoButton.IsEnabled = _session.CanUndo;
         RedoButton.IsEnabled = _session.CanRedo;
         Title = $"{(_session.Unsaved ? "● " : "")}{r.Name} · BadRocks";
@@ -119,19 +128,22 @@ public sealed partial class MainWindow : Window
         _updating = false;
     }
 
+    private IReadOnlyList<Placed> Scene() => Scenes.Row(_session.Rocks, (Dug)DugList.SelectedIndex);
+
     private void ShowRocks()
     {
         if (_session.Rocks.Count == 0) return;
-        var scene = Scenes.Row(_session.Rocks);
-        View.Show(scene);
+        View.Show(Scene());
         PlacePerson();
         var rock = _session.Rocks[0];
         var size = rock.Bounds.Max - rock.Bounds.Min;
         _facts["Levels"].Text = string.Join(" / ", rock.Levels.Select(l => l.Triangles));
         _facts["Shown up to"].Text = string.Join(" / ", rock.Levels.Select(l => l.Until < 10 ? l.Until.ToString("0.#") : l.Until.ToString("0"))) + " m";
         _facts["Collision"].Text = $"{rock.Body.Count} triangles, {(rock.Convex ? "convex" : "to walk on")}";
-        _facts["Size"].Text = $"{size.X:0.##} x {rock.Bounds.Max.Y:0.##} x {size.Z:0.##} m";
-        _facts["In the ground"].Text = $"{rock.Buried:0.##} m, for slopes to {rock.Recipe.Slope:0}°";
+        _facts["Size"].Text = $"{size.X:0.##} x {(rock.Kind.Mined ? size.Y : rock.Bounds.Max.Y):0.##} x {size.Z:0.##} m";
+        _facts["In the ground"].Text = $"{rock.Buried:0.##} m{(rock.Kind.Mined ? "" : $", for slopes to {rock.Recipe.Slope:0}°")}";
+        _facts["Chunks"].Text = rock.Kind.Mined ? $"{rock.Chunks.Count}, together {rock.Chunks.Sum(c => c.Look.Triangles)} triangles" : "";
+        _factLabels["Chunks"].IsVisible = _facts["Chunks"].IsVisible = rock.Kind.Mined;
         _facts["Material"].Text = rock.Recipe.Style == Core.Style.LowPoly ? "one, without textures" : $"shared by all {RockType.Get(rock.Recipe.Rock).Label.ToLowerInvariant()}";
         Status("");
     }
@@ -139,11 +151,11 @@ public sealed partial class MainWindow : Window
     private void PlacePerson()
     {
         if (_session.Rocks.Count == 0) return;
-        var (min, max) = Scenes.Bounds(Scenes.Row(_session.Rocks));
+        var (min, max) = Scenes.Bounds(Scene());
         View.Change(v => v with { Person = ShowPerson.IsChecked == true ? new Vector3(min.X - 0.5f, 0, (min.Z + max.Z) / 2 + (max.Z - min.Z) * 0.3f) : null });
     }
 
-    private void ShowStats() => _facts["Drawn"].Text = $"{_stats.Triangles} triangles, {(_session.Rocks.Count == 1 ? $"level {_stats.Level}" : $"{_session.Rocks.Count} rocks")}";
+    private void ShowStats() => _facts["Drawn"].Text = $"{_stats.Triangles} triangles, {(_session.Rocks.Count == 1 ? _session.Rocks[0].Kind.Mined && DugList.SelectedIndex == 2 ? "in chunks" : $"level {_stats.Level}" : $"{_session.Rocks.Count} rocks")}";
 
     private void Status(string text) => StatusText.Text = text;
 

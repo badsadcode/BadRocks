@@ -48,11 +48,13 @@
         <ScrollViewer Grid.Row="1"><StackPanel x:Name="PresetList" Margin="9,0,16,4" /></ScrollViewer>
         <GridSplitter Grid.Row="2" Height="5" ResizeDirection="Rows" Background="{StaticResource Line}" ToolTip.Tip="Drag for more rocks or more settings" />
         <StackPanel Grid.Row="3" Margin="12,0,16,8">
-          <Grid ColumnDefinitions="78,*" RowDefinitions="Auto,Auto" RowSpacing="6" Margin="0,10,0,0">
+          <Grid ColumnDefinitions="78,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" Margin="0,10,0,0">
             <TextBlock Text="Rock type" VerticalAlignment="Center" />
             <ComboBox x:Name="TypeList" AutomationProperties.Name="Rock type" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="Changes the colours, the texture, and how it breaks and wears" />
             <TextBlock Grid.Row="1" Text="Style" VerticalAlignment="Center" />
             <ListBox x:Name="StyleList" AutomationProperties.Name="Style" Grid.Row="1" Grid.Column="1" Classes="segments" HorizontalAlignment="Left"><ListBoxItem Content="Stylized" /><ListBoxItem Content="Realistic" /><ListBoxItem Content="Low-poly" /></ListBox>
+            <TextBlock x:Name="MineralLabel" Grid.Row="2" Text="Mineral" VerticalAlignment="Center" />
+            <ComboBox x:Name="MineralList" AutomationProperties.Name="Mineral" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="What the crystals, the veins or the ore consist of" />
           </Grid>
           <Grid ColumnDefinitions="78,*,Auto,Auto" Margin="0,8,0,0">
             <TextBlock Text="Seed" VerticalAlignment="Center" />
@@ -87,7 +89,7 @@
           <TextBlock Classes="group" Text="Show" />
           <CheckBox x:Name="ShowPerson" Content="Person, 1.8 m" IsChecked="True" />
           <CheckBox x:Name="ShowCollision" Content="Collision" ToolTip.Tip="The simple body that physics uses" />
-          <Grid ColumnDefinitions="92,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="5" Margin="0,6,0,0">
+          <Grid ColumnDefinitions="92,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="5" Margin="0,6,0,0">
             <TextBlock Text="Detail" VerticalAlignment="Center" />
             <ComboBox x:Name="LevelList" AutomationProperties.Name="Detail" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch" ToolTip.Tip="Levels of detail in the exported files">
               <ComboBoxItem Content="By distance" /><ComboBoxItem Content="Level 0, closest" /><ComboBoxItem Content="Level 1" /><ComboBoxItem Content="Level 2" /><ComboBoxItem Content="Level 3, farthest" />
@@ -96,6 +98,8 @@
             <ComboBox x:Name="ModeList" AutomationProperties.Name="Drawing" Grid.Row="1" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch"><ComboBoxItem Content="Shaded" /><ComboBoxItem Content="Triangles" /><ComboBoxItem Content="Clay" /></ComboBox>
             <TextBlock Grid.Row="2" x:Name="SlopeLabel" Text="Ground, 0°" VerticalAlignment="Center" />
             <Slider x:Name="SlopeSlider" AutomationProperties.Name="Slope of the ground" Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="45" ToolTip.Tip="Tilts the ground, to see whether the foot stays hidden" />
+            <TextBlock x:Name="DugLabel" Grid.Row="3" Text="Ore" VerticalAlignment="Center" />
+            <ComboBox x:Name="DugList" AutomationProperties.Name="Ore" Grid.Row="3" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch" ToolTip.Tip="How to show a deposit: all of it, as it lies in the ground, or its chunks with its lumps in front"><ComboBoxItem Content="Dug free" /><ComboBoxItem Content="In the ground" /><ComboBoxItem Content="In chunks" /></ComboBox>
           </Grid>
           <TextBlock Classes="group" Text="This rock" />
           <Grid ColumnDefinitions="Auto,*" x:Name="Facts" />

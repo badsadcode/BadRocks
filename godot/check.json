@@ -67,6 +67,10 @@
     { "kind": "sea_cave", "rock": "limestone", "name": "Cliff f cave", "seed": 6 },
     { "kind": "boulder", "rock": "slate", "name": "Boulder vein", "set": { "vein": 0.5 } },
     { "kind": "boulder", "rock": "obsidian", "name": "Boulder obsidian" },
-    { "kind": "boulder", "rock": "basalt", "style": "lowpoly", "name": "Boulder vein lowpoly", "set": { "vein": 0.5 } }
+    { "kind": "boulder", "rock": "basalt", "style": "lowpoly", "name": "Boulder vein lowpoly", "set": { "vein": 0.5 } },
+    { "kind": "copper_deposit", "name": "Copper" },
+    { "kind": "tin_deposit", "style": "stylized", "name": "Tin stylized" },
+    { "kind": "iron_deposit", "style": "stylized", "name": "Iron stylized" },
+    { "kind": "coal_deposit", "style": "lowpoly", "name": "Coal lowpoly" }
   ]
 }

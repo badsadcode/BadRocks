@@ -10,7 +10,7 @@ internal static class Piles
     private static RockKind Of(string id, string label, string family, string about, int budget, Func<RockRecipe, RockRecipe> usual, Action<RockRecipe, Heap, Rng> build, string rock = "granite", params string[] uses) =>
         new(id, label, family, about)
         {
-            Rock = rock, Budget = budget, Heaped = true, Uses = [.. Usual, .. uses], Usual = usual,
+            Rock = rock, Budget = budget, Heaped = true, Mineral = id is "crystals" or "geode", Uses = [.. Usual, .. uses], Usual = usual,
             Make = (r, deep) =>
             {
                 var heap = new Heap(r, r.Style == Style.LowPoly ? 1 : 0);

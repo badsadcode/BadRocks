@@ -77,6 +77,12 @@ func _check(d: Dictionary) -> void:
 				_expect(box.position.y < -d.recipe.height * 0.8 and box.end.y < d.recipe.height * 0.5, d.id + " does not hang")
 				model.position.y = -box.position.y * 1.3
 				box = m.global_transform * m.get_aabb()
+			elif d.has("deposit"):
+				# Dug free: standing on the ground instead of in it.
+				_expect(absf(box.position.y + d.deposit.buried) < 0.03, d.id + " is buried at another depth")
+				model.position.y = -box.position.y
+				box = m.global_transform * m.get_aabb()
+				await _mine(d, model)
 			else: await _stands_on(d)
 			await _shot_of(box, d.id)
 		model.free()
@@ -95,6 +101,80 @@ func _stands_on(d: Dictionary) -> void:
 		if not hit.is_empty() and hit.normal.y > 0 and hit.position.y <= top + maxf(0.1, top * 0.03): hits += 1
 	# Some are thin, stand apart, or are open.
 	_expect(hits >= 5, "%s: only %d of 25 rays from above hit it" % [d.id, hits])
+
+## Swaps a deposit for its chunks, compares them, and breaks the upper ones off one after the other.
+func _mine(d: Dictionary, model: Node3D) -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var way := get_world_3d().direct_space_state
+	var high: float = model.position.y + d.bounds.max[1] + 2
+	var before := []
+	var rays := []
+	for i in 100:
+		var at := Vector3(d.bounds.max[0] * (i % 10 - 4.5) * 0.18, high, d.bounds.max[2] * (i / 10 - 4.5) * 0.18)
+		rays.append(PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * (high - 0.3)))
+		before.append(way.intersect_ray(rays[i]))
+	var pieces := _load(d.chunks.model)
+	pieces.position = model.position
+	_expect(pieces.find_children("chunk_*", "MeshInstance3D", true, false).size() == d.chunks.pieces.size(), d.id + " has another number of chunks")
+	model.process_mode = Node.PROCESS_MODE_DISABLED
+	for body: CollisionObject3D in model.find_children("*", "StaticBody3D", true, false): body.collision_layer = 0
+	model.visible = false
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var same := 0
+	var seen := 0
+	for i in rays.size():
+		var hit := way.intersect_ray(rays[i])
+		if before[i].is_empty() or hit.is_empty(): continue
+		seen += 1
+		if absf(hit.position.y - before[i].position.y) < 0.3: same += 1
+	_expect(seen > 40 and same > seen * 0.85, "%s: only %d of %d places are where the untouched deposit had them" % [d.id, same, seen])
+	var box := AABB(Vector3(d.bounds.min[0], 0, d.bounds.min[2]) * 1.3, Vector3(d.bounds.max[0] - d.bounds.min[0], d.deposit.height, d.bounds.max[2] - d.bounds.min[2]) * 1.3)
+	await _shot_of(box, d.id + "_whole", 0.8)
+	# From the top down, as somebody would mine it. What breaks off falls and has to come to rest.
+	var order: Array = d.chunks.pieces.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at[1] > b.at[1])
+	var loose: Array[RigidBody3D] = []
+	var fastest := 0.0
+	for told: Dictionary in order.slice(0, 6):
+		var mesh: MeshInstance3D = pieces.find_child(told.node, true, false)
+		_expect(mesh != null and mesh.position.distance_to(_vector(told.at)) < 0.01, "%s: %s is not at its place" % [d.id, told.node])
+		var shape: CollisionShape3D = mesh.find_children("*", "CollisionShape3D", true, false)[0]
+		_expect(shape.shape is ConvexPolygonShape3D, told.node + " is not convex")
+		var body := RigidBody3D.new()
+		body.mass = told.volume * 2600
+		add_child(body)
+		body.global_position = mesh.global_position
+		var solid := CollisionShape3D.new()
+		solid.shape = shape.shape
+		body.add_child(solid)
+		var look := MeshInstance3D.new()
+		look.mesh = mesh.mesh
+		body.add_child(look)
+		mesh.free()
+		loose.append(body)
+		body.linear_velocity = Vector3(told.at[0], 0, told.at[2]).normalized() * 2.5 + Vector3.UP
+		for i in 40:
+			await get_tree().physics_frame
+			for b in loose: fastest = maxf(fastest, b.linear_velocity.length())
+	_expect(fastest < 14, "%s: a chunk was thrown away at %.1f m/s" % [d.id, fastest])
+	# Dropped in front of it, so that the hole and the broken sides show.
+	for i in loose.size():
+		loose[i].linear_velocity = Vector3.ZERO
+		loose[i].global_position = Vector3(d.bounds.max[0] * (i - 2.5) * 0.5, 2.0, d.bounds.max[2] + 2.5)
+		for wait in 50: await get_tree().physics_frame
+	for i in 240: await get_tree().physics_frame
+	var resting := loose.filter(func(b: RigidBody3D) -> bool: return b.linear_velocity.length() < 0.3 and b.global_position.y > 0).size()
+	_expect(resting >= loose.size() - 1, "%s: only %d of %d loose chunks came to rest" % [d.id, resting, loose.size()])
+	print("  %s: %d of %d places alike in chunks, 6 broken off, fastest %.1f m/s" % [d.id, same, seen, fastest])
+	var lumps := _load(d.lumps.model)
+	lumps.position = Vector3(0, 0.15, d.bounds.max[2] + 5)
+	await _shot_of(box, d.id + "_mined", 0.8)
+	for b in loose: b.free()
+	lumps.free()
+	pieces.free()
+	model.visible = true
 
 func _walk(to: Vector3, seconds: float) -> bool:
 	for i in int(seconds * 60):

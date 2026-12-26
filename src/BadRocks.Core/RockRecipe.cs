@@ -25,7 +25,7 @@ public sealed record RockRecipe
     public Style Style { get; init; } = Style.Realistic;
     public ulong Seed { get; init; } = 1;
 
-    // Size above the ground
+    // Size above the ground, or of the whole body of ore
     public float Width { get; init; } = 2;
     public float Height { get; init; } = 1.4f;
     public float Depth { get; init; } = 1.8f;
@@ -52,6 +52,10 @@ public sealed record RockRecipe
 
     /// <summary>How many stones, crystals, pools or columns there are.</summary>
     public float Stones { get; init; } = 0.5f;
+    /// <summary>How much of a body of ore is above the ground. 0 means that nothing shows.</summary>
+    public float Showing { get; init; } = 0.2f;
+    /// <summary>Usual size of the chunks that ore comes apart in.</summary>
+    public float Chunk { get; init; } = 1.5f;
     /// <summary>What crystals and veins consist of.</summary>
     public string Mineral { get; init; } = "quartz";
     /// <summary>Bands of that mineral through the rock.</summary>
@@ -87,7 +91,7 @@ public sealed record RockRecipe
     {
         var k = RockKind.Get(kind);
         var t = RockType.Get(rock ?? k.Rock);
-        var r = k.Usual(new RockRecipe { Kind = k.Id, Seed = seed }).With(t);
+        var r = k.Usual(new RockRecipe { Kind = k.Id, Seed = seed, Budget = k.Budget }).With(t);
         return (r with { Name = k.Id.StartsWith(r.Rock) ? k.Label : $"{t.Label} {k.Label.ToLowerInvariant()}" }).With(style);
     }
 
@@ -104,11 +108,11 @@ public sealed record RockRecipe
         static float Round(float v) => MathF.Max(0.02f, MathF.Round(v, 2));
     }
 
-    /// <summary>The same rock in another style, with the usual triangle budget for it.</summary>
-    public RockRecipe With(Style style) => this with { Style = style, Budget = Usual(RockKind.Get(Kind).Budget, style, RockKind.Get(Kind).Smooth) };
+    /// <summary>The same rock in another style, with as many more or fewer triangles as is usual for it.</summary>
+    public RockRecipe With(Style style) => this with { Style = style, Budget = style == Style ? Budget : (int)MathF.Round(Budget * Share(style) / Share(Style) / 10) * 10 };
 
     // A round outline needs its triangles in any style that shades smoothly.
-    private static int Usual(int budget, Style style, bool round) => (int)MathF.Round(budget * style switch { Style.Realistic => 1, Style.Stylized => round ? 0.85f : 0.6f, _ => 0.3f } / 10) * 10;
+    private float Share(Style style) => style switch { Style.Realistic => 1, Style.Stylized => RockKind.Get(Kind).Smooth ? 0.85f : 0.6f, _ => RockKind.Get(Kind).Mined ? 0.5f : 0.3f };
 
     /// <summary>This rock and the ones with the next seeds, numbered.</summary>
     public IEnumerable<RockRecipe> Series(int count) => count <= 1 ? [this] : Enumerable.Range(0, count).Select(i => this with { Seed = Seed + (ulong)i, Name = $"{Name} {i + 1}" });

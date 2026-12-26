@@ -12,7 +12,7 @@ public class FileTests : IDisposable
     private readonly string _folder = Path.Combine(AppContext.BaseDirectory, "files", Guid.NewGuid().ToString("N"));
     public void Dispose() { if (Directory.Exists(_folder)) Directory.Delete(_folder, true); }
 
-    private static (JsonNode Json, byte[] Data) Read(string path)
+    internal static (JsonNode Json, byte[] Data) Read(string path)
     {
         byte[] b = File.ReadAllBytes(path);
         uint At(int i) => BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(i));
@@ -29,7 +29,7 @@ public class FileTests : IDisposable
     }
 
     /// <summary>Checks everything a loader relies on and returns the number of triangles of each mesh.</summary>
-    private static List<int> Check(string path)
+    internal static List<int> Check(string path)
     {
         var (json, data) = Read(path);
         Assert.Equal(data.Length, (int)json["buffers"]![0]!["byteLength"]!);

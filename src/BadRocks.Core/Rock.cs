@@ -12,6 +12,8 @@ public readonly record struct Vertex(Vector3 Position, Vector3 Normal, Vector2 U
 public sealed record Skin(string Name, Vertex[] Vertices, int[] Indices)
 {
     public int Triangles => Indices.Length / 3;
+    /// <summary>From which triangle of the bare surface each of these comes.</summary>
+    internal int[] Faces { get; init; } = [];
     /// <summary>Cut out along the alpha of its texture.</summary>
     public bool Torn => Name is not ("crystal" or "gravel");
 }
@@ -23,9 +25,18 @@ public sealed record Level(Vertex[] Vertices, int[] Indices, float Error, float 
 {
     /// <summary>Far levels have neither moss nor snow of their own: there the colour of the rock alone shows them.</summary>
     public IReadOnlyList<Skin> Skins { get; init; } = [];
+    /// <summary>From which triangle of <see cref="Solid"/> each triangle without a skin comes.</summary>
+    internal int[] Faces { get; init; } = [];
     /// <summary>All that is drawn, skins included.</summary>
     public int Triangles => Indices.Length / 3 + Skins.Sum(s => s.Triangles);
 }
+
+/// <summary>A chunk that breaks out of a deposit, or a lump of ore that lies on the ground.</summary>
+/// <param name="At">Its place in the deposit. The points of <paramref name="Look"/> and <paramref name="Body"/> count from there.</param>
+/// <param name="Volume">In cubic metres.</param>
+/// <param name="Ore">How much of it is ore, from 0 to 1.</param>
+/// <param name="Touches">Numbers of the chunks beside it.</param>
+public sealed record Piece(Vector3 At, Level Look, Solid Body, float Volume, float Ore, int[] Touches);
 
 /// <summary>A generated rock: levels of detail and the body for collision.</summary>
 public sealed record Rock(RockRecipe Recipe, IReadOnlyList<Level> Levels, Solid Body, bool Convex, (Vector3 Min, Vector3 Max) Bounds, float Buried, float Tile)
@@ -34,6 +45,12 @@ public sealed record Rock(RockRecipe Recipe, IReadOnlyList<Level> Levels, Solid 
     /// <summary>What a pixel covers at one metre: 1080 lines and a view of 70 degrees.</summary>
     private const float Pixel = 0.0013f;
     public RockKind Kind => RockKind.Get(Recipe.Kind);
+
+    private Lazy<(Piece[] Chunks, Piece[] Lumps)>? _mined;
+    /// <summary>What a deposit comes apart in. Together they look exactly like its closest level.</summary>
+    public IReadOnlyList<Piece> Chunks => _mined?.Value.Chunks ?? [];
+    /// <summary>Small pieces of ore to pick up.</summary>
+    public IReadOnlyList<Piece> Lumps => _mined?.Value.Lumps ?? [];
 
     /// <summary>For cliff pieces: the middle of an end on the ground (-1 left, 1 right), and how far the cliff has turned there, in degrees.</summary>
     public (Vector3 At, float Degrees) Joint(int side) => Dresser.EndOf(Recipe, side);
@@ -50,8 +67,8 @@ public sealed record Rock(RockRecipe Recipe, IReadOnlyList<Level> Levels, Solid 
 
         // Errors on the underside, which nobody sees, hardly count, and little on what a slope might uncover.
         float hidden = -deep + MathF.Min(0.02f, deep * 0.2f);
-        float Care(Vector3 at, Vector3 normal) => at.Y < hidden ? 0.004f : at.Y < 0 ? 0.3f : kind.Joins && at.Z < -r.Depth / 2 + r.Depth * 0.02f ? 0.08f : 1;
-        bool Matters(Vector3 p) => p.Y > 0 && !(kind.Joins && (p.Z < -r.Depth / 2 + r.Depth * 0.03f || MathF.Abs(p.X) > r.Width / 2 - 1e-4f));
+        float Care(Vector3 at, Vector3 normal) => kind.Mined ? 1 : at.Y < hidden ? 0.004f : at.Y < 0 ? 0.3f : kind.Joins && at.Z < -r.Depth / 2 + r.Depth * 0.02f ? 0.08f : 1;
+        bool Matters(Vector3 p) => kind.Mined || p.Y > 0 && !(kind.Joins && (p.Z < -r.Depth / 2 + r.Depth * 0.03f || MathF.Abs(p.X) > r.Width / 2 - 1e-4f));
 
         var simplifier = new Simplifier(exact, Care);
         int caps = 0;
@@ -92,7 +109,10 @@ public sealed record Rock(RockRecipe Recipe, IReadOnlyList<Level> Levels, Solid 
                 if (series.Count > 0 && gap > flat) break;
                 series.Add((solid, gap));
             }
-        else for (float count = r.Budget; ; count *= 0.72f)
+        // The untouched deposit must look like its chunks together, so its closest level is not simplified at all.
+        if (shape.Deposit is not null) series.Add((exact, 0));
+        int full = shape.Deposit is null ? r.Budget : exact.Count;
+        if (shape.Heap is null) for (float count = shape.Deposit is null ? full : full * 0.72f; ; count *= 0.72f)
         {
             int target = Math.Max((int)count, least);
             simplifier.Reduce(target - caps);
@@ -103,7 +123,7 @@ public sealed record Rock(RockRecipe Recipe, IReadOnlyList<Level> Levels, Solid 
             if (target == least || simplifier.Count + caps > target * 1.3f || series.Count >= 14) break;
         }
         int[] pick = [0, Near(0.33f), Near(0.12f), Near(0.045f)];
-        int Near(float share) => Enumerable.Range(0, series.Count).MinBy(i => MathF.Abs(MathF.Log((Seen(series[i].Solid) + caps) / (r.Budget * share))));
+        int Near(float share) => Enumerable.Range(0, series.Count).MinBy(i => MathF.Abs(MathF.Log((Seen(series[i].Solid) + caps) / (full * share))));
 
         static int Seen(Solid s) => s.Marks?.Count(m => !m.Hidden) ?? s.Count;
 
@@ -129,7 +149,7 @@ public sealed record Rock(RockRecipe Recipe, IReadOnlyList<Level> Levels, Solid 
         if (kind.Joins) body = dresser.Bent(body);
         if (kind.Hangs) { levels = [.. levels.Select(Hung)]; body = Over(body); }
         var all = levels[0].Vertices.Concat(levels[0].Skins.SelectMany(s => s.Vertices)).Select(v => v.Position).ToList();
-        return new(r, levels, body, convex, (all.Aggregate(Vector3.Min), all.Aggregate(Vector3.Max)), deep, tile);
+        return new(r, levels, body, convex, (all.Aggregate(Vector3.Min), all.Aggregate(Vector3.Max)), deep, tile) { _mined = shape.Deposit is { } deposit ? new(() => Mining.Pieces(r, kind, shape, deposit, levels[0])) : null };
     }
 
     // Half a turn around X, so that nothing is mirrored.

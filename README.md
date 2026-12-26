@@ -1,13 +1,17 @@
 # BadRocks
 
-Makes rocks for games: 47 kinds, from cobbles, scree and balanced rocks to cliffs with caves, natural bridges, lava, dripstone, crystals and dolmens. From eight rock types, in a realistic, a stylized and a low-poly style. The same recipe always gives the same rock.
+Makes rocks for games: 48 kinds, from cobbles, scree and balanced rocks to cliffs with caves, natural bridges, lava, dripstone, crystals, dolmens and ore to mine. From eight rock types, in a realistic, a stylized and a low-poly style. The same recipe always gives the same rock.
 
 ![Every kind, stylized](docs/images/kinds.png)
 
-- **Cheap.** Half of the kinds take at most 1000 triangles close up in the realistic style, 660 stylized and 300 low-poly. The extremes are a realistic cobble with 130 and a large, overgrown karst tower with 2850. Up to three coarser levels follow. One material, and another one for each of moss or snow, veins, crystals and gravel. All rocks of one type and style share three small textures.
+- **Cheap.** Half of the kinds take at most 1000 triangles close up in the realistic style, 660 stylized and 300 low-poly. The extremes are a realistic cobble with 130 and a large, overgrown karst tower with 2850; bodies of ore take 2000 to 5000, because they are finished on every side. Up to three coarser levels follow. One material, and another one for each of moss or snow, veins, crystals and gravel. All rocks of one type and style share three small textures.
 - **Ready to place.** The origin is on the ground, and the foot goes deep enough for the slope you ask for.
 - **Solid.** Closed surfaces with normals pointing out. Loose rocks get a convex body, formations one to walk on and through.
 - **Cliffs that fit.** Pieces of one family, those with a window or a cave included, meet without a gap or a line, at every level of detail, with corners of any angle.
+
+- **Ore to dig for.** Large deposits of copper, tin, iron, silver, coal, salt or gold lie mostly under the ground. They break into chunks that fit each other exactly, and come with small lumps to pick up.
+
+![Deposits dug free, as they lie in the ground, and in chunks](docs/images/ore.png)
 
 ![Six arches and six sea stacks that differ only in their seeds](docs/images/seeds.png)
 
@@ -43,4 +47,4 @@ dotnet run --project src/BadRocks.Cli -c Release -- help
 dotnet test
 ```
 
-They take about eight minutes. For everyday work, `$env:BADROCKS_QUICK = 1` runs the same checks over fewer rocks in about a minute and a half. `godot/` holds a second check that loads real exports in Godot 4.8 and sends a person through the arches, into the caves and along the cliffs; `godot/check.gd` says how to run it.
+They take about eight minutes. For everyday work, `$env:BADROCKS_QUICK = 1` runs the same checks over fewer rocks in about a minute and a half. `godot/` holds a second check that loads real exports in Godot 4.8 and sends a person through the arches, into the caves along the cliffs, and takes deposits apart; `godot/check.gd` says how to run it.

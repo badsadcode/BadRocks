@@ -3,18 +3,28 @@ using BadRocks.Core;
 
 namespace BadRocks.Rendering;
 
+/// <summary>How to show ore.</summary>
+public enum Dug
+{
+    /// <summary>All of it, standing on the ground.</summary>
+    Free,
+    /// <summary>As deep in the ground as it is meant to be.</summary>
+    Buried,
+    /// <summary>Its chunks, pulled apart, and its lumps in front of them.</summary>
+    Apart,
+}
+
 /// <summary>One rock somewhere in a picture.</summary>
 public sealed record Placed(Rock Rock, Matrix4x4 Place)
 {
-    /// <summary>On the ground. What hangs from a ceiling is lifted, so that there is room below it.</summary>
-    public static Placed Of(Rock rock) => new(rock, Lift(rock));
-    internal static Matrix4x4 Lift(Rock rock) => rock.Kind.Hangs ? Matrix4x4.CreateTranslation(0, -rock.Bounds.Min.Y * 1.25f, 0) : Matrix4x4.Identity;
+    /// <summary>On the ground. What hangs from a ceiling is lifted, so that there is room below it, and so is ore that has been dug free.</summary>
+    internal static Matrix4x4 Lift(Rock rock, Dug dug) => rock.Kind.Mined && dug != Dug.Buried ? Matrix4x4.CreateTranslation(0, -rock.Bounds.Min.Y, 0) : rock.Kind.Hangs ? Matrix4x4.CreateTranslation(0, -rock.Bounds.Min.Y * 1.25f, 0) : Matrix4x4.Identity;
 }
 
 public static class Scenes
 {
     /// <summary>Rocks beside each other. Each cliff piece goes to the end of the one before it, as a game would do it.</summary>
-    public static IReadOnlyList<Placed> Row(IReadOnlyList<Rock> rocks)
+    public static IReadOnlyList<Placed> Row(IReadOnlyList<Rock> rocks, Dug dug = Dug.Free)
     {
         var scene = new List<Placed>();
         var place = Matrix4x4.Identity;
@@ -30,13 +40,28 @@ public static class Scenes
                 continue;
             }
             float wide = rock.Bounds.Max.X - rock.Bounds.Min.X;
-            scene.Add(new(rock, Placed.Lift(rock) * Matrix4x4.CreateTranslation(-rock.Bounds.Min.X, 0, 0) * place));
+            scene.Add(new(rock, Placed.Lift(rock, dug) * Matrix4x4.CreateTranslation(-rock.Bounds.Min.X, 0, 0) * place));
             place = Matrix4x4.CreateTranslation(wide * 1.25f, 0, 0) * place;
         }
-        if (scene.Count == 1) return [Placed.Of(scene[0].Rock)];
+        if (scene.Count == 1) return Taken([new(scene[0].Rock, Placed.Lift(scene[0].Rock, dug))], dug);
         var (min, max) = Bounds(scene);
         var middle = Matrix4x4.CreateTranslation(-(min.X + max.X) / 2, 0, -(min.Z + max.Z) / 2);
-        return [.. scene.Select(p => p with { Place = p.Place * middle })];
+        return Taken([.. scene.Select(p => p with { Place = p.Place * middle })], dug);
+    }
+
+    /// <summary>Puts the chunks of a deposit in its place.</summary>
+    private static IReadOnlyList<Placed> Taken(IReadOnlyList<Placed> scene, Dug dug)
+    {
+        if (dug != Dug.Apart) return scene;
+        return [.. scene.SelectMany(p =>
+        {
+            if (!p.Rock.Kind.Mined) return [p];
+            var (min, max) = p.Rock.Bounds;
+            Vector3 middle = new((min.X + max.X) / 2, min.Y, (min.Z + max.Z) / 2);
+            Placed One(Piece piece, Vector3 at) => new(p.Rock with { Levels = [piece.Look], Body = piece.Body, Bounds = (piece.Look.Solid.Points.Aggregate(Vector3.Min), piece.Look.Solid.Points.Aggregate(Vector3.Max)) }, Matrix4x4.CreateTranslation(at) * p.Place);
+            return p.Rock.Chunks.Select(c => One(c, middle + (c.At - middle) * 1.45f))
+                .Concat(p.Rock.Lumps.Select((l, i) => One(l, new(middle.X + (i - 1.5f) * 0.6f, min.Y - l.Look.Solid.Points.Min(v => v.Y), min.Z + (max.Z - min.Z) * 1.45f))));
+        })];
     }
 
     /// <summary>What can be seen of some rocks: from the ground up.</summary>
@@ -47,13 +72,14 @@ public static class Scenes
         foreach (var p in scene)
         {
             var (a, b) = p.Rock.Bounds;
-            if (!p.Rock.Kind.Hangs) a.Y = MathF.Max(a.Y, 0);
+            if (!p.Rock.Kind.Hangs && !p.Rock.Kind.Mined) a.Y = MathF.Max(a.Y, 0);
             for (int i = 0; i < 8; i++)
             {
                 var corner = Vector3.Transform(new((i & 1) == 0 ? a.X : b.X, (i & 2) == 0 ? a.Y : b.Y, (i & 4) == 0 ? a.Z : b.Z), p.Place);
                 (min, max) = (Vector3.Min(min, corner), Vector3.Max(max, corner));
             }
         }
+        if (scene.Any(p => p.Rock.Kind.Mined)) (min.Y, max.Y) = (MathF.Max(min.Y, 0), MathF.Max(max.Y, 1));
         return (min, max);
     }
 }

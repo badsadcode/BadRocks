@@ -6,12 +6,14 @@ namespace BadRocks.Core;
 /// Gives a bare surface its normals, texture coordinates and colours. The texture is laid on from the six sides of a box in metres,
 /// so it looks the same at every level of detail. Colours are for the whole look: the texture itself is nearly grey.
 /// </summary>
-internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float tile)
+/// <param name="fresh">Just broken: more ore shows, and nothing has grown on it.</param>
+internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float tile, bool fresh = false)
 {
     private readonly Geology geology = shape.Geology!;
     private readonly RockType _type = RockType.Get(r.Rock);
     private readonly int _seed = (int)(uint)Rng.Key(r.Seed, "colours"), _family = (int)(uint)Rng.Key((ulong)r.Family, "colours");
     private readonly bool _joins = kind.Joins, _flat = r.Style == Style.LowPoly;
+    private readonly Band[] _bands = BandsOf(r, kind, shape, fresh);
     private readonly Vector2 _shift = kind.Joins ? default : new(Rng.For(r.Seed, "u").Next(), Rng.For(r.Seed, "v").Next());
 
     /// <summary>How many metres one repetition of the texture covers: less on small rocks, which are looked at from nearer.</summary>
@@ -138,9 +140,11 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
         int Group(int f) => rims && marks![f].Edge ? 1 : 0;
         var bed = (Vertices: new List<Vertex>(), Indices: new List<int>());
         var crystal = (Vertices: new List<Vertex>(), Indices: new List<int>());
+        var source = new List<int>();
         for (int f = 0; f < faces; f++)
         {
             if (Unseen(f)) continue;
+            if (!Earth(f) && !Glassy(f)) source.Add(f);
             if (Glassy(f)) { Facet(f); continue; }
             uint flat = 0;
             if (_flat)
@@ -183,7 +187,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
         if (crystal.Indices.Count > 0) skins.Add(new("crystal", [.. crystal.Vertices], [.. crystal.Indices]));
         if (r.Vein > 0 && !kind.Heaped && Veins() is { } veins) skins.Add(veins);
         if (near && !_flat && r.Moss + r.Snow > 0 && Grown() is { } grown) skins.Add(grown);
-        return new([.. vertices], [.. indices], error, until, Bent(solid)) { Skins = skins };
+        return new([.. vertices], [.. indices], error, until, Bent(solid)) { Skins = skins, Faces = [.. source] };
 
         bool Glassy(int f) => marks is not null && (stones![marks[f].Stone].Mineral || Lining(f));
         bool Lining(int f) => stones![marks![f].Stone].Lined is { } lined && lined(stones[marks[f].Stone].Levels.First(l => l.Count == own[marks[f].Stone].Count), f - own[marks[f].Stone].First);
@@ -213,21 +217,19 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
         // A vein is a band around a slightly wavy plane. Triangles are cut along its borders, so the picture of it is stretched exactly from one to the other.
         Skin? Veins()
         {
-            var random = Rng.For(r.Seed, "veins");
-            float size = MathF.Max(r.Height, MathF.Min(r.Width, r.Depth)), lift = Math.Clamp(size * 0.003f, 0.0004f, 0.009f);
+            float size = MathF.Max(r.Height, MathF.Min(r.Width, r.Depth)), least = Math.Clamp(size * 0.003f, 0.0004f, 0.009f), lift = least * 0.6f;
+            var source = new List<int>();
             var found = new List<Vertex>();
             var corners = new List<int>();
             var mineral = Mineral.Get(r.Mineral);
             Vector3 dark = Geo.Linear(mineral.Dark), light = Geo.Linear(mineral.Light);
-            int count = 1 + (int)(r.Vein * 4);
-            float turn = random.Between(0, MathF.Tau);
-            for (int i = 0; i < count; i++)
+            foreach (var band in _bands)
             {
-                float a = turn + random.Around(0.35f) + (i == 2 ? 1.4f : 0), dip = random.Between(0.35f, 0.9f), wide = size * (0.018f + 0.04f * r.Vein) * random.Between(0.6f, 1.3f);
-                var plane = Vector3.Normalize(new Vector3(MathF.Cos(a) * dip, 1 - dip * 0.6f, MathF.Sin(a) * dip));
+                var (plane, _, wide, _, _) = band;
                 var one = Vector3.Normalize(Vector3.Cross(plane, MathF.Abs(plane.X) < 0.8f ? Vector3.UnitX : Vector3.UnitZ));
                 var two = Vector3.Cross(plane, one);
-                float at = Vector3.Dot(plane, new(0, r.Height * 0.5f, 0)) + ((i + 0.5f) / count - 0.5f) * size * 0.85f + random.Around(size * 0.08f);
+                // Where two veins cross, one lies clearly above the other.
+                lift += least * 0.4f;
                 for (int f = 0; f < faces; f++)
                 {
                     if (Unseen(f) || cap[f]) continue;
@@ -236,7 +238,8 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
                     {
                         int v = solid.Triangles[f * 3 + k];
                         var p = points[v];
-                        ring.Add((p, _flat ? normal[f] : body[v], Vector3.Dot(p, plane) - at + Noise.Fractal(p / (size * 0.4f), _seed + 40 + i, 2) * size * 0.09f, _flat ? 1 : AtEnd(p) ? 0.85f : shade![v]));
+                        // Flat faces are lifted along the shared directions of their corners, or light would shine through between them.
+                        ring.Add((_flat ? p + (AtEnd(p) ? body[v] with { X = 0 } : body[v]) * lift : p, _flat ? normal[f] : body[v], band.Far(p), _flat ? 1 : AtEnd(p) ? 0.85f : shade![v]));
                     }
                     ring = Clip(Clip(ring, 1), -1);
                     if (ring.Count < 3) continue;
@@ -244,15 +247,16 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
                     var along = Vector3.Cross(normal[f], plane);
                     var way = MathF.Abs(Vector3.Dot(along, one)) > MathF.Abs(Vector3.Dot(along, two)) ? one : two;
                     int first = found.Count;
+                    var middle = ring.Aggregate(Vector3.Zero, (sum, c) => sum + c.P) / ring.Count;
                     foreach (var (p, n, d, open) in ring)
                     {
-                        var (place, turned) = Bend(p + (AtEnd(p) ? n with { X = 0 } : n) * lift);
-                        var c = Vector3.Lerp(dark, light, Math.Clamp(0.55f + Patch(p, 0.12f, 9), 0, 1)) * Geo.Lerp(1, open, 0.8f) * (1 - 0.3f * r.Wet);
+                        var (place, turned) = Bend(_flat ? p : p + (AtEnd(p) ? n with { X = 0 } : n) * lift);
+                        var c = Vector3.Lerp(dark, light, kind.Mined ? Geo.Smooth(-0.12f, 0.16f, Patch(_flat ? middle : p, 0.09f, 9) + (fresh ? 0.12f : 0.03f)) : Math.Clamp(0.55f + Patch(p, 0.12f, 9), 0, 1)) * Geo.Lerp(1, open, 0.8f) * (1 - 0.3f * r.Wet);
                         // Runs out before the end of a cliff piece, where the next one knows nothing of it.
                         float much = _joins ? Geo.Smooth(0, 0.6f, geology.Own(p)) : 1;
                         found.Add(new(place, Vector3.Normalize(Vector3.Transform(n, turned)), _flat ? default : new(Vector3.Dot(p, way) / (wide * 12), (d / wide + 1) / 2), Pack(_flat ? c : c / RockTexture.Mean) & 0xFFFFFF | (uint)(much * 255) << 24));
                     }
-                    for (int k = 2; k < ring.Count; k++) corners.AddRange([first, first + k - 1, first + k]);
+                    for (int k = 2; k < ring.Count; k++) { corners.AddRange([first, first + k - 1, first + k]); source.Add(f); }
                 }
 
                 List<(Vector3 P, Vector3 N, float D, float Shade)> Clip(List<(Vector3 P, Vector3 N, float D, float Shade)> from, int sign)
@@ -268,7 +272,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
                     return kept;
                 }
             }
-            return corners.Count == 0 ? null : new("vein", [.. found], [.. corners]);
+            return corners.Count == 0 ? null : new("vein", [.. found], [.. corners]) { Faces = [.. source] };
         }
 
         // A cliff piece leans on the ground behind it and on its neighbours, so nobody sees its back, its ends and its underside.
@@ -287,6 +291,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
         {
             float size = MathF.Max(r.Height, MathF.Min(r.Width, r.Depth)), lift = Math.Clamp(size * 0.004f, 0.0005f, 0.012f);
             var skin = new List<Vertex>();
+            var source = new List<int>();
             var corners = new List<int>();
             var seen = new Dictionary<(int, int), int>();
             var colors = new uint?[n];
@@ -306,6 +311,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
                     any |= colors[v]!.Value >> 24 > 130;
                 }
                 if (!any) continue;
+                source.Add(f);
                 for (int k = 0; k < 3; k++)
                 {
                     int v = solid.Triangles[f * 3 + k];
@@ -320,7 +326,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
                     corners.Add(at);
                 }
             }
-            return corners.Count == 0 ? null : new(r.Snow > 0 ? "snow" : "moss", [.. skin], [.. corners]);
+            return corners.Count == 0 ? null : new(r.Snow > 0 ? "snow" : "moss", [.. skin], [.. corners]) { Faces = [.. source] };
         }
 
         float Angle(int f, int v)
@@ -413,7 +419,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
             float weight = w.Y + 0.15f, far = probe.Ray(from, way, size * 12);
             // Things farther away matter less.
             float clear = float.IsInfinity(far) ? 1 : Geo.Smooth(0, 1, far / (far + size * 2));
-            if (way.Y < -0.05f) { float ground = -MathF.Max(from.Y, 0) / way.Y; clear = MathF.Min(clear, 0.35f + 0.65f * Geo.Smooth(0, size * 4, ground)); }
+            if (way.Y < -0.05f && !kind.Mined) { float ground = -MathF.Max(from.Y, 0) / way.Y; clear = MathF.Min(clear, 0.35f + 0.65f * Geo.Smooth(0, size * 4, ground)); }
             sum += clear * weight;
             all += weight;
         }
@@ -444,7 +450,9 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
     {
         // On top, in hollows and on the shady side.
         float moss = r.Moss <= 0 ? -1 : n.Y * 0.75f + (1 - open) * 0.5f - n.Z * 0.12f + Patch(p, 0.22f, 4) * 0.7f - (1.15f - r.Moss * 1.35f) - 0.4f * Geo.Smooth(r.Tide * 1.5f + 0.01f, r.Tide, p.Y);
-        return (moss, r.Snow <= 0 ? -1 : n.Y + Patch(p, 0.25f, 7) * 0.35f - (1.12f - r.Snow));
+        // Nothing grows on what lay in the ground.
+        float under = kind.Mined ? Geo.Smooth(0.25f, 0, p.Y / MathF.Max(shape.Max.Y, 0.5f)) * 3 : 0;
+        return (moss - under, r.Snow <= 0 ? -1 : n.Y + Patch(p, 0.25f, 7) * 0.35f - (1.12f - r.Snow) - under);
     }
 
     /// <summary>Colour of the cover, and as its alpha how much of it there is: from one half on it shows, first in tufts, then everywhere.</summary>
@@ -492,11 +500,12 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
 
         // Corners are worn to fresh stone, dirt stays in hollows.
         c = bulge > 0 ? Vector3.Lerp(c, Vector3.Min(light * 1.25f + new Vector3(0.03f), new(0.9f)), Geo.Smooth(0.08f, bold ? 0.45f : 0.6f, bulge) * (bold ? 0.6f : 0.3f)) : c * (1 + MathF.Max(bulge, -0.6f) * 0.5f);
-        if (bold) c = Vector3.Lerp(new((c.X + c.Y + c.Z) / 3), c, 1.18f) * Geo.Lerp(0.8f, 1.12f, Math.Clamp(p.Y / r.Height, 0, 1));
-        c = Vector3.Lerp(c, Soil, Geo.Smooth(0.10f, -0.02f, p.Y / size) * 0.4f * (1 - Geo.Smooth(0, 0.1f, r.Tide)));
+        if (bold) c = Vector3.Lerp(new((c.X + c.Y + c.Z) / 3), c, 1.18f) * Geo.Lerp(0.8f, 1.12f, Math.Clamp((p.Y - (kind.Mined ? shape.Min.Y : 0)) / r.Height, 0, 1));
+        if (kind.Mined) c = Ore(p, c);
+        else c = Vector3.Lerp(c, Soil, Geo.Smooth(0.10f, -0.02f, p.Y / size) * 0.4f * (1 - Geo.Smooth(0, 0.1f, r.Tide)));
 
         float up = n.Y;
-        if (r.Lichen > 0) c = Vector3.Lerp(c, Geo.Linear(_type.Lichen), Geo.Smooth(0.34f, 0.52f, Patch(0.14f, 3) + r.Lichen * 0.42f + up * 0.05f) * 0.35f * MathF.Min(1, r.Lichen * 3));
+        if (r.Lichen > 0) c = Vector3.Lerp(c, Geo.Linear(_type.Lichen), Geo.Smooth(0.34f, 0.52f, Patch(0.14f, 3) + r.Lichen * 0.42f + up * 0.05f - (kind.Mined ? Geo.Smooth(0.2f, 0, p.Y / size) : 0)) * 0.35f * MathF.Min(1, r.Lichen * 3));
         if (r.Moss > 0)
         {
             c = Vector3.Lerp(c, Vector3.Lerp(MossDark, MossLight, Math.Clamp(0.5f + Patch(0.1f, 5), 0, 1)), Geo.Smooth(inside, inside + 0.13f, moss));
@@ -513,6 +522,44 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
         if (!_flat) c /= RockTexture.Mean;
         return Pack(c);
     }
+
+    /// <summary>Rock near the ore has taken on some of its colour. Low-poly rocks have whole faces of it, and no finer veins.</summary>
+    private Vector3 Ore(Vector3 p, Vector3 c)
+    {
+        var mineral = Mineral.Get(r.Mineral);
+        if (mineral.Stain < 0 || _bands.Length == 0) return c;
+        float near = _bands.Min(b => MathF.Abs(b.Far(p)) / b.Wide);
+        return Vector3.Lerp(c, Geo.Linear(mineral.Stain), Geo.Smooth(3.2f, 0.8f, near) * (fresh ? 0.65f : 0.5f));
+    }
+
+    // ---------------------------------------------------------------- veins
+
+    /// <summary>A vein: a slightly wavy layer through the whole rock.</summary>
+    private readonly record struct Band(Vector3 Plane, float At, float Wide, float Size, int Seed)
+    {
+        /// <summary>How far a place is from the middle of the vein.</summary>
+        public float Far(Vector3 p) => Vector3.Dot(p, Plane) - At + Noise.Fractal(p / (Size * 0.4f), Seed, 2) * Size * 0.09f;
+    }
+
+    private static Band[] BandsOf(RockRecipe r, RockKind kind, Shape shape, bool fresh)
+    {
+        if (r.Vein <= 0 || kind.Heaped) return [];
+        var random = Rng.For(r.Seed, "veins");
+        int seed = (int)(uint)Rng.Key(r.Seed, "colours"), count = kind.Mined ? 2 + (int)(r.Vein * 3.99f) : 1 + (int)(r.Vein * 4);
+        float size = MathF.Max(r.Height, MathF.Min(r.Width, r.Depth)), turn = random.Between(0, MathF.Tau), middle = kind.Mined ? (shape.Min.Y + shape.Max.Y) / 2 : r.Height * 0.5f;
+        float share = kind.Mined ? (0.036f + 0.055f * r.Vein) * (fresh ? 1.35f : 1) : 0.018f + 0.04f * r.Vein;
+        var bands = new Band[count];
+        for (int i = 0; i < count; i++)
+        {
+            float a = turn + random.Around(0.35f) + (i == 2 ? 1.4f : 0), dip = random.Between(0.35f, 0.9f), wide = size * share * random.Between(0.6f, 1.3f);
+            var plane = Vector3.Normalize(new Vector3(MathF.Cos(a) * dip, 1 - dip * 0.6f, MathF.Sin(a) * dip));
+            bands[i] = new(plane, Vector3.Dot(plane, new(0, middle, 0)) + ((i + 0.5f) / count - 0.5f) * size * (kind.Mined ? 1.1f : 0.85f) + random.Around(size * 0.08f), wide, size, seed + 40 + i);
+        }
+        return bands;
+    }
+
+    /// <summary>Whether a place is inside a vein.</summary>
+    public bool InOre(Vector3 p) => _bands.Any(b => MathF.Abs(b.Far(p)) < b.Wide);
 
     private static uint Pack(Vector3 linear)
     {

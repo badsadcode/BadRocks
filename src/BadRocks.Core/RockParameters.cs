@@ -5,8 +5,8 @@ namespace BadRocks.Core;
 public sealed record NumberParameter(string Key, string Label, string Group, string Help, float Min, float Max, float Step, Func<RockRecipe, float> Get, Func<RockRecipe, float, RockRecipe> With, bool Shuffles = true)
 {
     /// <summary>Settings that only some kinds have. The others apply to all.</summary>
-    private static readonly HashSet<string> Special = ["taper", "opening", "undercut", "column", "steps", "bend", "family", "closed", "stones", "tide", "layers", "layerHeight", "tilt", "fractures", "blockSize", "chips", "rounding", "roughness", "pits"];
-    public bool Applies(RockRecipe r) => Key == "vein" ? !RockKind.Get(r.Kind).Heaped : !Special.Contains(Key) || RockKind.Get(r.Kind).Uses.Contains(Key);
+    private static readonly HashSet<string> Special = ["taper", "opening", "undercut", "column", "steps", "bend", "family", "closed", "stones", "tide", "layers", "layerHeight", "tilt", "fractures", "blockSize", "chips", "rounding", "roughness", "pits", "showing", "chunk"];
+    public bool Applies(RockRecipe r) => Key == "vein" ? !RockKind.Get(r.Kind).Heaped : Key == "slope" ? !RockKind.Get(r.Kind).Mined : !Special.Contains(Key) || RockKind.Get(r.Kind).Uses.Contains(Key);
 }
 
 /// <summary>All numbers in one table. The app builds its panel from it and the command line its --set, so a new setting needs only a new row.</summary>
@@ -15,9 +15,12 @@ public static class RockParameters
     public static readonly NumberParameter[] Numbers =
     [
         new("width", "Width", "Size", "In metres, along X", 0.05f, 40, 0.05f, r => r.Width, (r, v) => r with { Width = v }),
-        new("height", "Height", "Size", "Above the ground, in metres", 0.03f, 40, 0.05f, r => r.Height, (r, v) => r with { Height = v }),
+        new("height", "Height", "Size", "Above the ground, in metres. For ore that of the whole body", 0.03f, 40, 0.05f, r => r.Height, (r, v) => r with { Height = v }),
         new("depth", "Depth", "Size", "In metres, along Z", 0.05f, 40, 0.05f, r => r.Depth, (r, v) => r with { Depth = v }),
         new("slope", "Fits slopes to", "Size", "The steepest ground, in degrees, on which the foot stays hidden. Steeper means buried deeper", 0, 45, 1, r => r.Slope, (r, v) => r with { Slope = v }, false),
+
+        new("showing", "Showing", "Size", "How much of the ore is above the ground, as a share of its height. At 0 it lies wholly under the ground", 0, 1, 0.01f, r => r.Showing, (r, v) => r with { Showing = v }, false),
+        new("chunk", "Chunk size", "Size", "Of the pieces that the ore comes apart in, in metres. They get larger if the triangle budget is too small", 0.4f, 4, 0.05f, r => r.Chunk, (r, v) => r with { Chunk = v }, false),
 
         new("taper", "Taper", "Shape", "How much narrower it is at the top", 0, 0.9f, 0.01f, r => r.Taper, (r, v) => r with { Taper = v }),
         new("opening", "Opening", "Shape", "How wide an arch, a cave or the gaps between stones are", 0.25f, 0.8f, 0.01f, r => r.Opening, (r, v) => r with { Opening = v }),

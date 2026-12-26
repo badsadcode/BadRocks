@@ -71,11 +71,19 @@ All of these are made. The pictures show them in this order, row by row; there i
 |---|---|
 | Stalactite, stalagmite, column (`stalactite`, `stalagmite`, `cave_column`) | Hanging, standing, and grown together |
 | Flowstone (`flowstone`) | Stone curtains where water ran down a wall |
-| Crystals (`crystals`) | Clusters of prisms, in twelve minerals |
+| Crystals (`crystals`) | Clusters of prisms, in sixteen minerals |
 | Geode (`geode`) | A plain stone, hollow and full of crystals |
 | Mineral vein | A band of quartz, gold or ore: a setting of all kinds that are not made of single stones |
 | Tufa tower (`tufa_tower`) | A lumpy chimney that grew under a salt lake |
 | Travertine terraces (`travertine`) | Steps of shallow pools, as at Pamukkale |
+
+## Ore
+
+| Kind | What it is |
+|---|---|
+| Ore deposit (`ore_deposit`) | A large body of rock with ore in it, mostly under the ground, that comes apart in chunks. Presets: `copper_deposit`, `tin_deposit`, `iron_deposit`, `silver_deposit`, `coal_deposit`, `salt_deposit`, `gold_deposit` |
+
+Any mineral and any rock type go together. **Showing** says how much of it is above the ground; at 0 nothing is. **Chunk size** is that of the pieces in metres.
 
 ## Surfaces
 

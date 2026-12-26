@@ -20,6 +20,18 @@ Groups, stacks, scree, outcrops, dolmens and crystals are many closed, convex st
 - Stones look like what happened to them. `Cuts.Block` broke along cracks, `Cuts.Plate` split along layers, `Cuts.Rolled` was ground round by ice or water (points on an egg, shaded smooth, cheaper than planes).
 - Stylized and low-poly heaps have fewer and larger stones (`Bold` and `Few` in `Piles.cs`), so the same seed gives another arrangement in each style.
 
+## Ore
+
+`Deposit.cs` splits a body into chunks, `Mining.cs` dresses them, `Kinds/Ore.cs` says what the body looks like.
+
+- Points are spread through the body, with a layer of them just under its surface. Each of that layer has a mirror image outside. Every place belongs to its nearest point (a Voronoi diagram), and the regions of the inner points are the chunks. Halfway between a point and its mirror image runs the surface.
+- So every face belongs to exactly two regions. Where both are chunks, both use the same triangles, one of them turned over. Where one is outside, the face is part of the surface. That is why there can be no gaps and why the surface is always closed.
+- Corners are named after the four points they are equally far from, so chunks that share one get the same number for it. Everything after that (joining points that nearly touch, sinking the cracks, swelling the large faces) moves numbered points and cannot tear anything.
+- Where regions meet at a blunt angle they would come to a horn far outside. More outer points cut it off.
+- Level 0 is not simplified, so that the chunks can look exactly like it: their outer triangles are copied out of it. Only the broken sides are dressed anew, with more ore and without moss.
+- Veins are planes through the whole body, so they go on through the chunks.
+- `Deposit.Sound` checks every chunk, and another arrangement is tried if one is not closed.
+
 ## Kinds by shape
 
 `Towers.cs`: an outline turned around one or several upright axes (hoodoo, butte, dome, dripstone). `Shapes.cs`: those with a plan of their own. `Standing.cs`: cliffs; `Face` takes something to carve out of the middle, which is how windows and caves join normal pieces.
@@ -43,6 +55,8 @@ Write a `RockKind` in `Kinds/`, add it to `RockKind.All`, give it presets, run `
 
 ## Known limits
 
+- A chunk is one level of detail. Swap a deposit for its chunks only near the player.
+- A deposit in a cave wall would have to be flatter. There is no kind for that yet.
 - Heaps collide with every triangle of their stones. For a stone that should roll, export a boulder.
 - With several extreme settings at once, a thin cliff can have a few slivers that shade oddly.
 - Caves end inside their cliff piece. A tunnel system needs another tool.

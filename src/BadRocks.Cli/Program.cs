@@ -88,6 +88,7 @@ static int Run(string[] args)
                 badrocks recipe <kind> [--out file]        a recipe to edit
                 badrocks stats [<kind>]                    triangles, distances, collision
                 badrocks picture <kind> [--out file.png]   a picture; --yaw 0.6 --pitch 0.26 --level 0 --view shaded|wireframe|clay --collision --person --size 640
+                                                           ore: --dug free|buried|apart
                 badrocks sheet --kinds a,b --rocks c,d --styles e,f   pictures of all combinations
                 badrocks cliff                             five pieces of one family joined
                 badrocks textures                          all textures
@@ -110,7 +111,13 @@ static List<RockRecipe> Recipes(Arguments a, int at)
         if (a.Text("rock") is { } rock) r = r.With(RockType.Get(rock));
         if (a.Text("style") is { } style) r = r.With(StyleOf(style));
     }
-    else r = Preset.All.FirstOrDefault(p => p.Id == what) is { } preset && a.Text("rock") is null && a.Text("style") is null ? preset.Recipe : RockRecipe.Of(what, a.Text("rock"), StyleOf(a.Text("style")));
+    else if (Preset.All.FirstOrDefault(p => p.Id == what) is { } preset && (RockKind.All.All(k => k.Id != what) || a.Text("rock") is null && a.Text("style") is null))
+    {
+        r = preset.Recipe;
+        if (a.Text("rock") is { } other) r = r.With(RockType.Get(other));
+        if (a.Text("style") is { } look) r = r.With(StyleOf(look));
+    }
+    else r = RockRecipe.Of(what, a.Text("rock"), StyleOf(a.Text("style")));
     if (a.Text("seed") is { } seed) r = r with { Seed = ulong.TryParse(seed, out ulong s) ? s : throw new ArgumentException("A seed is a whole number.") };
     if (a.Text("color") is { } color) r = r with { Color = color };
     foreach (string set in a.All("set"))
@@ -161,7 +168,7 @@ static int Batch(Arguments a)
 static CoreImage Shot(Snapshot camera, Rock rock, Arguments a)
 {
     int size = a.Number("size", 640);
-    return camera.Portrait(rock, size, size * 3 / 4, v => Change(v, rock, a), a.Real("yaw", 0.6f), a.Real("pitch", 0.26f));
+    return camera.Portrait(rock, size, size * 3 / 4, v => Change(v, rock, a), a.Real("yaw", 0.6f), a.Real("pitch", 0.26f), a.Text("dug") is { } dug ? Enum.Parse<Dug>(dug, true) : Dug.Free);
 }
 
 static View Change(View v, Rock rock, Arguments a) => v with
@@ -218,7 +225,7 @@ static void Save(string path, CoreImage picture)
 internal sealed class Arguments
 {
     private static readonly HashSet<string> Switches = ["godot", "inside", "no-levels", "no-collision", "collision", "person", "normal"];
-    private static readonly HashSet<string> Named = ["rock", "style", "seed", "count", "name", "color", "mineral", "set", "out", "texture", "size", "yaw", "pitch", "level", "view", "slope", "columns", "kinds", "rocks", "styles"];
+    private static readonly HashSet<string> Named = ["rock", "style", "seed", "count", "name", "color", "mineral", "set", "out", "texture", "size", "yaw", "pitch", "level", "view", "slope", "dug", "columns", "kinds", "rocks", "styles"];
     private readonly List<string> _words = [];
     private readonly List<(string Name, string Value)> _named = [];
 

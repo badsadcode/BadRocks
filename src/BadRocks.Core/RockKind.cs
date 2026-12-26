@@ -14,6 +14,8 @@ public sealed record Shape
     public Geology? Geology { get; init; }
     /// <summary>For rocks that consist of single stones, instead of a field.</summary>
     public Heap? Heap { get; init; }
+    /// <summary>For ore: its chunks. The surface of all of them together is <see cref="Solid"/>.</summary>
+    public Deposit? Deposit { get; init; }
     /// <summary>For pieces that fit together: the same field without anything that belongs to this piece alone.</summary>
     public Func<Vector3, float>? End { get; init; }
 }
@@ -45,6 +47,10 @@ public sealed record RockKind(string Id, string Label, string Family, string Abo
     public bool Heaped { get; init; }
     /// <summary>Reaches into the corners of its box, so that a slope needs a deeper foot.</summary>
     public bool Square { get; init; }
+    /// <summary>Always shows its mineral. In other kinds only veins do.</summary>
+    public bool Mineral { get; init; }
+    /// <summary>Lies mostly under the ground and is dug free and mined. Its height is that of the whole body, and it is finished on every side.</summary>
+    public bool Mined { get; init; }
     /// <summary>Rolled, dripped or molten: no edges in the stylized texture and in the shading.</summary>
     public bool Smooth { get; init; }
     /// <summary>Made standing like everything else, and turned over at the end: its origin is at the ceiling and it reaches down.</summary>
@@ -68,10 +74,11 @@ public sealed record RockKind(string Id, string Label, string Family, string Abo
         Kinds.Towers.Stalactite, Kinds.Towers.Stalagmite, Kinds.Towers.CaveColumn, Kinds.Shapes.Flowstone, Kinds.Piles.Crystals, Kinds.Piles.Geode, Kinds.Towers.Tufa, Kinds.Shapes.Travertine,
         Kinds.Piles.Flagstones, Kinds.Piles.Pavement,
         Kinds.Towers.Menhir, Kinds.Piles.Dolmen, Kinds.Piles.Cairn,
+        Kinds.Ore.Deposit,
     ];
 
     public static RockKind Get(string id) => All.FirstOrDefault(k => k.Id == id) ?? throw new ArgumentException($"There is no kind called '{id}'. There are: {string.Join(", ", All.Select(k => k.Id))}.");
 
-    /// <summary>How deep it goes into the ground, so that a slope does not uncover its foot.</summary>
-    public static float Buried(RockRecipe r) => MathF.Max(r.Height * Get(r.Kind).Sunk, (Get(r.Kind).Joins || Get(r.Kind).Square ? MathF.Sqrt(r.Width * r.Width + r.Depth * r.Depth) * 1.1f : MathF.Max(r.Width, r.Depth) * 1.08f) / 2 * MathF.Tan(Geo.Radians(r.Slope))) + MathF.Min(0.05f, r.Height * 0.05f);
+    /// <summary>How deep it goes into the ground, so that a slope does not uncover its foot, or for ore what its share above the ground leaves.</summary>
+    public static float Buried(RockRecipe r) => Get(r.Kind).Mined ? r.Height * (1 - r.Showing) + (r.Showing > 0 ? 0 : Kinds.Ore.Cover) : MathF.Max(r.Height * Get(r.Kind).Sunk, (Get(r.Kind).Joins || Get(r.Kind).Square ? MathF.Sqrt(r.Width * r.Width + r.Depth * r.Depth) * 1.1f : MathF.Max(r.Width, r.Depth) * 1.08f) / 2 * MathF.Tan(Geo.Radians(r.Slope))) + MathF.Min(0.05f, r.Height * 0.05f);
 }

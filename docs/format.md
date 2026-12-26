@@ -8,6 +8,7 @@ Plain glTF 2.0 (GLB) without extensions. Metres, +Y up, right-handed, counter-cl
 | `name_lod1.glb` to `name_lod3.glb` | coarser levels; tiny rocks have fewer |
 | `name_collision.glb` | the body for physics, without normals or materials |
 | `badrocks_moss_<style>_*.png`, the same for `snow`, `vein`, `crystal`, `gravel` | shared by everything that has some |
+| `name_chunks.glb`, `name_lumps.glb`, and the same with `_collision` | ore only: what it breaks into |
 | `name.rock.json` | everything a program wants to know, and the recipe |
 | `badrocks_<type>_<style>_color.png`, `_normal.png`, `_surface.png` | shared by all rocks of that type and style |
 
@@ -36,6 +37,27 @@ Plain glTF 2.0 (GLB) without extensions. Metres, +Y up, right-handed, counter-cl
 
 The file also opens as a recipe, in the app and in the command line.
 
+## Ore
+
+A deposit is an ordinary rock file first: one mesh with coarser levels, its origin at ground level, `rock.buried` metres of it below. Placed like any other rock it lies as deep as it should. It is finished underneath too, because players dig it free. The chunks are only needed once somebody starts mining.
+
+```json
+"deposit": { "mineral": "copper", "height": 5, "showing": 0.22, "buried": 3.9 },
+"chunks": {
+  "model": "name_chunks.glb", "triangles": 4785, "collision": "name_chunks_collision.glb",
+  "pieces": [ { "node": "chunk_00", "at": [1.2, -0.8, 0.4], "volume": 3.6, "ore": 0.41, "triangles": 180, "touches": [3, 7, 12] } ]
+},
+"lumps": { "model": "name_lumps.glb", "triangles": 540, "collision": "name_lumps_collision.glb", "pieces": [ { "node": "lump_00", "at": [-0.75, 0, 0], "volume": 0.001, "ore": 0.6, "triangles": 130 } ] }
+```
+
+- `height` is that of the whole body, `showing` the share of it above the ground. If `showing` is 0, its top is 0.4 m under the ground.
+- To start mining, put the chunk file exactly where the deposit is and hide the deposit and its body. Nothing changes to the eye: the chunks have the same points, normals, colours and textures as level 0. If a coarser level is showing, swap at a distance where level 0 would show.
+- Each chunk is a node at `at`, where its weight is, with a closed mesh. The sides where it breaks off are the same faces as those of its neighbours, so nothing shines through and nothing shows until one is gone.
+- Its body has the same node name in the collision file, or is a child of the mesh with `--godot`. It is convex and 3 % smaller than the chunk, so that neighbours do not push each other.
+- `volume` is in cubic metres, `ore` the share that is ore, from 0 to 1: good for deciding how much a chunk yields. A few chunks can have nearly none.
+- `touches` are the numbers of the neighbours. Chunks that are no longer connected to one that lies in the ground can fall.
+- `lumps` are small pieces to pick up, 15 to 30 cm large. They lie side by side in their file, so ignore `at` when you use one.
+
 ## Cliffs
 
 Cliff pieces, windows and cave mouths fit each other. They have to have the same **family**, height, depth, rock type, style, and the same settings for shape and wear. Seed, width, corner and triangle budget may differ. Their ends then have the same points, normals and colours at every level of detail, so neighbours may show different levels.
@@ -56,7 +78,7 @@ Three more things have materials that all rocks of a style share, on every level
 
 | Skin | What | Edge |
 |---|---|---|
-| `vein` | bands of a mineral, cut along their borders, just above the rock | cut-out |
+| `vein` | bands of a mineral, ore included, cut along their borders, just above the rock | cut-out |
 | `crystal` | crystals and the inside of a geode, smooth and glossy | solid |
 | `gravel` | the bed of scree, moraines and gravel patches | solid |
 
