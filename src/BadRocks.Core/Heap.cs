@@ -134,7 +134,8 @@ public sealed class Stone
     public (float Low, float High)? Along(float x, float z)
     {
         float low = float.MinValue, high = float.MaxValue;
-        foreach (var p in Planes(Math.Min(1, Levels.Count - 1)))
+        // A hollow stone counts as what is around it: its coarsest level.
+        foreach (var p in Planes(Convex ? Math.Min(1, Levels.Count - 1) : Levels.Count - 1))
         {
             float rest = p.W - p.X * x - p.Z * z;
             if (MathF.Abs(p.Y) < 1e-5f) { if (rest < 0) return null; }

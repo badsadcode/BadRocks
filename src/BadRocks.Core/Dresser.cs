@@ -23,6 +23,8 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
         return MathF.Round(Math.Clamp(1.25f * MathF.Pow(MathF.Max(r.Height, MathF.Max(r.Width, r.Depth)), 0.6f), 0.6f, 5), 2);
     }
 
+    /// <summary>Half the width of the strip in which a lining runs out.</summary>
+    private float Fringe => _flat ? 0 : MathF.Max(r.Height, MathF.Min(r.Width, r.Depth)) * 0.012f;
     private Mark[]? _marks;
     private bool AtEnd(Vector3 p) => _joins && MathF.Abs(p.X) > r.Width / 2 - 1e-4f;
 
@@ -143,7 +145,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
         var source = new List<int>();
         for (int f = 0; f < faces; f++)
         {
-            if (Unseen(f)) continue;
+            if (Unseen(f) || Lined(f)) continue;
             if (!Earth(f) && !Glassy(f)) source.Add(f);
             if (Glassy(f)) { Facet(f); continue; }
             uint flat = 0;
@@ -186,6 +188,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
         if (bed.Indices.Count > 0) skins.Add(new("gravel", [.. bed.Vertices], [.. bed.Indices]));
         if (crystal.Indices.Count > 0) skins.Add(new("crystal", [.. crystal.Vertices], [.. crystal.Indices]));
         if (r.Vein > 0 && !kind.Heaped && Veins() is { } veins) skins.Add(veins);
+        if (shape.Lining is not null && Linings() is { } lining) skins.Add(lining);
         if (near && !_flat && r.Moss + r.Snow > 0 && Grown() is { } grown) skins.Add(grown);
         return new([.. vertices], [.. indices], error, until, Bent(solid)) { Skins = skins, Faces = [.. source] };
 
@@ -208,9 +211,73 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
             {
                 var p = points[solid.Triangles[f * 3 + k]];
                 float up = lining ? 0.25f : Math.Clamp(Vector3.Dot(p - root, axis) / MathF.Max(axis.LengthSquared(), 1e-12f), 0, 1);
-                var c = Vector3.Lerp(dark, light, Geo.Smooth(0.05f, 0.95f, up)) * s.Tone * (0.92f + 0.16f * Noise.Random(f, 5, 0, _seed)) * Geo.Lerp(1, _flat ? 1 : shade![solid.Triangles[f * 3 + k]], 0.3f);
+                var c = (mineral.Shimmers ? Oily(f) : Vector3.Lerp(dark, light, Geo.Smooth(0.05f, 0.95f, up))) * s.Tone * (0.92f + 0.16f * Noise.Random(f, 5, 0, _seed)) * Geo.Lerp(1, _flat ? 1 : shade![solid.Triangles[f * 3 + k]], 0.3f);
                 crystal.Indices.Add(crystal.Vertices.Count);
                 crystal.Vertices.Add(new(p, normal[f], _flat ? default : Uv(p, side[f]), Pack(_flat ? c : c / RockTexture.Mean)));
+            }
+        }
+
+        // Triangles in one plane get one colour, so every step of a crystal has its own.
+        Vector3 Oily(int f)
+        {
+            float turn = Vector3.Dot(normal[f], solid.Centre(f)) / MathF.Max(r.Height, 0.01f) * 2.3f + Vector3.Dot(normal[f], new(0.31f, 0.17f, 0.43f)) + r.Seed % 7 * 0.13f;
+            float Wave(float shift) => 0.5f + 0.5f * MathF.Cos(MathF.Tau * (turn + shift));
+            // Mostly gold, pink and blue, hardly any green.
+            return new(0.17f + 0.42f * Wave(0), 0.13f + 0.27f * Wave(0.26f), 0.16f + 0.36f * Wave(0.55f));
+        }
+
+        // Wholly inside a hollow the lining is all there is: the rock below it need not be drawn.
+        bool Lined(int f) => shape.Lining is not null && !Unseen(f) && !cap[f] && Enumerable.Range(0, 3).All(k => InHollow(points[solid.Triangles[f * 3 + k]]) >= Fringe);
+        float InHollow(Vector3 p) => shape.Lining!(geology.Before(p));
+
+        // Hollows are lined with the mineral. Triangles are cut where it begins, and its ragged edge lies in a narrow strip along that line.
+        Skin? Linings()
+        {
+            float size = MathF.Max(r.Height, MathF.Min(r.Width, r.Depth)), lift = Math.Clamp(size * 0.002f, 0.0004f, 0.008f), soft = Fringe;
+            var found = new List<Vertex>();
+            var (corners, source) = (new List<int>(), new List<int>());
+            var mineral = Mineral.Get(r.Mineral);
+            Vector3 dark = Geo.Linear(mineral.Dark), light = Geo.Linear(mineral.Light);
+            for (int f = 0; f < faces; f++)
+            {
+                if (Unseen(f) || cap[f]) continue;
+                var all = Enumerable.Range(0, 3).Select(k => { int v = solid.Triangles[f * 3 + k]; return (P: points[v] + body[v] * lift, N: _flat ? normal[f] : body[v], In: InHollow(points[v]), Shade: _flat ? 1 : shade![v]); }).ToList();
+                if (Lined(f)) { Add([.. all.Select((c, k) => c with { P = points[solid.Triangles[f * 3 + k]] })]); continue; }
+                // From afar the edge is a line.
+                if (near && !_flat) Add(Part(all, -soft, soft));
+                Add(Part(all, near && !_flat ? soft : 0, float.MaxValue));
+
+                void Add(List<(Vector3 P, Vector3 N, float In, float Shade)> ring)
+                {
+                    if (ring.Count < 3) return;
+                    int first = found.Count;
+                    foreach (var (p, n, far, open) in ring)
+                    {
+                        // Deep inside it is brightest.
+                        var c = Vector3.Lerp(dark, light, Geo.Smooth(-0.02f, 0.1f, far / size)) * Geo.Lerp(1, open, 0.45f) * (1 - 0.3f * r.Wet);
+                        float much = _flat || !near ? 1 : Math.Clamp(0.75f + 0.25f * far / soft, 0.5f, 1);
+                        found.Add(new(p, n, _flat ? default : Uv(p, side[f]), Pack(_flat ? c : c / RockTexture.Mean) & 0xFFFFFF | (uint)(much * 255) << 24));
+                    }
+                    for (int k = 2; k < ring.Count; k++) { corners.AddRange([first, first + k - 1, first + k]); source.Add(f); }
+                }
+            }
+            return corners.Count == 0 ? null : new("lining", [.. found], [.. corners]) { Faces = [.. source] };
+
+            static List<(Vector3 P, Vector3 N, float In, float Shade)> Part(List<(Vector3 P, Vector3 N, float In, float Shade)> from, float low, float high)
+            {
+                foreach (var (at, sign) in new[] { (low, 1), (high, -1) })
+                {
+                    var kept = new List<(Vector3 P, Vector3 N, float In, float Shade)>();
+                    for (int k = 0; k < from.Count; k++)
+                    {
+                        var (p, q) = (from[k], from[(k + 1) % from.Count]);
+                        float dp = (p.In - at) * sign, dq = (q.In - at) * sign;
+                        if (dp >= 0) kept.Add(p);
+                        if (dp >= 0 != dq >= 0) { float t = dp / (dp - dq); kept.Add((Vector3.Lerp(p.P, q.P, t), Geo.Normal(Vector3.Lerp(p.N, q.N, t)), Geo.Lerp(p.In, q.In, t), Geo.Lerp(p.Shade, q.Shade, t))); }
+                    }
+                    from = kept;
+                }
+                return from;
             }
         }
 
@@ -419,7 +486,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
             float weight = w.Y + 0.15f, far = probe.Ray(from, way, size * 12);
             // Things farther away matter less.
             float clear = float.IsInfinity(far) ? 1 : Geo.Smooth(0, 1, far / (far + size * 2));
-            if (way.Y < -0.05f && !kind.Mined) { float ground = -MathF.Max(from.Y, 0) / way.Y; clear = MathF.Min(clear, 0.35f + 0.65f * Geo.Smooth(0, size * 4, ground)); }
+            if (way.Y < -0.05f && !kind.Whole) { float ground = -MathF.Max(from.Y, 0) / way.Y; clear = MathF.Min(clear, 0.35f + 0.65f * Geo.Smooth(0, size * 4, ground)); }
             sum += clear * weight;
             all += weight;
         }
@@ -443,7 +510,10 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
 
     // ---------------------------------------------------------------- colour
 
-    private static readonly Vector3 MossDark = Geo.Linear(0x31391E), MossLight = Geo.Linear(0x565C35), SnowColor = Geo.Linear(0xF1F5FA), Weed = Geo.Linear(0x2F3322), Soil = Geo.Linear(0x5E4F3E);
+    private static readonly Vector3 SnowColor = Geo.Linear(0xF1F5FA), Weed = Geo.Linear(0x2F3322);
+    private Vector3 MossDark => Geo.Linear(_type.MossDark);
+    private Vector3 MossLight => Geo.Linear(_type.MossLight);
+    private Vector3 Soil => Geo.Linear(_type.Soil);
 
     /// <summary>How well moss and snow do at a place. What is above 0 is covered.</summary>
     private (float Moss, float Snow) Growth(Vector3 p, Vector3 n, float open)
@@ -502,7 +572,7 @@ internal sealed class Dresser(RockRecipe r, RockKind kind, Shape shape, float ti
         c = bulge > 0 ? Vector3.Lerp(c, Vector3.Min(light * 1.25f + new Vector3(0.03f), new(0.9f)), Geo.Smooth(0.08f, bold ? 0.45f : 0.6f, bulge) * (bold ? 0.6f : 0.3f)) : c * (1 + MathF.Max(bulge, -0.6f) * 0.5f);
         if (bold) c = Vector3.Lerp(new((c.X + c.Y + c.Z) / 3), c, 1.18f) * Geo.Lerp(0.8f, 1.12f, Math.Clamp((p.Y - (kind.Mined ? shape.Min.Y : 0)) / r.Height, 0, 1));
         if (kind.Mined) c = Ore(p, c);
-        else c = Vector3.Lerp(c, Soil, Geo.Smooth(0.10f, -0.02f, p.Y / size) * 0.4f * (1 - Geo.Smooth(0, 0.1f, r.Tide)));
+        else if (!kind.Floats) c = Vector3.Lerp(c, Soil, Geo.Smooth(0.10f, -0.02f, p.Y / size) * 0.4f * (1 - Geo.Smooth(0, 0.1f, r.Tide)));
 
         float up = n.Y;
         if (r.Lichen > 0) c = Vector3.Lerp(c, Geo.Linear(_type.Lichen), Geo.Smooth(0.34f, 0.52f, Patch(0.14f, 3) + r.Lichen * 0.42f + up * 0.05f - (kind.Mined ? Geo.Smooth(0.2f, 0, p.Y / size) : 0)) * 0.35f * MathF.Min(1, r.Lichen * 3));

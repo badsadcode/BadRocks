@@ -151,7 +151,8 @@ public class FileTests : IDisposable
             foreach (var p in RockParameters.Numbers.Where(p => p.Applies(r) && p.Key != "wet"))
             {
                 float v = p.Get(r), other = p.Key == "tide" ? r.Height * 0.4f : p.Key == "family" ? 2 : p.Key == "slope" ? p.Max : p.Key == "budget" ? v / 2 : p.Key == "closed" ? 1 - v : v > (p.Min + Math.Min(p.Max, v * 3 + 0.01f)) / 2 ? Geo.Lerp(p.Min, v, 0.5f) : Math.Min(p.Max, v * 1.6f + 0.2f);
-                Assert.False(All(usual).SequenceEqual(All(Rock.Generate(p.With(r, other)))), $"{kind.Id}: {p.Key} from {v} to {other} changes nothing");
+                // Light is in the material, not in the points.
+                Assert.False(Exporter.GlowOf(r) == Exporter.GlowOf(p.With(r, other)) && All(usual).SequenceEqual(All(Rock.Generate(p.With(r, other)))), $"{kind.Id}: {p.Key} from {v} to {other} changes nothing");
             }
         }
         Assert.True(Exporter.Gloss(1) < Exporter.Gloss(0));

@@ -55,6 +55,7 @@ public sealed partial class MainWindow : Window
         RowButton.IsCheckedChanged += (_, _) => _session.Count = RowButton.IsChecked == true ? 5 : 1;
         ShowPerson.IsCheckedChanged += (_, _) => PlacePerson();
         ShowCollision.IsCheckedChanged += (_, _) => View.Change(v => v with { Collision = ShowCollision.IsChecked == true });
+        ShowNight.IsCheckedChanged += (_, _) => View.Change(v => v with { Night = ShowNight.IsChecked == true });
         LevelList.SelectionChanged += (_, _) => View.Change(v => v with { Level = LevelList.SelectedIndex - 1 });
         ModeList.SelectionChanged += (_, _) => View.Change(v => v with { Mode = (ViewMode)ModeList.SelectedIndex });
         SlopeSlider.ValueChanged += (_, e) => { SlopeLabel.Text = $"Ground, {e.NewValue:0}°"; View.Change(v => v with { Slope = (float)e.NewValue }); };
@@ -117,7 +118,7 @@ public sealed partial class MainWindow : Window
         TypeList.SelectedIndex = Array.FindIndex(RockType.All, t => t.Id == r.Rock);
         StyleList.SelectedIndex = (int)r.Style;
         MineralList.SelectedIndex = Array.FindIndex(Mineral.All, m => m.Id == r.Mineral);
-        MineralLabel.IsVisible = MineralList.IsVisible = RockKind.Get(r.Kind).Mineral || r.Vein > 0;
+        MineralLabel.IsVisible = MineralList.IsVisible = RockKind.Get(r.Kind).HasMineral(r);
         DugLabel.IsVisible = DugList.IsVisible = RockKind.Get(r.Kind).Mined;
         SlopeLabel.IsVisible = SlopeSlider.IsVisible = !RockKind.Get(r.Kind).Mined;
         UndoButton.IsEnabled = _session.CanUndo;

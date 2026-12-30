@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 
 namespace BadRocks.Core;
 
-/// <summary>Puts together one binary glTF 2.0 file, without extensions.</summary>
+/// <summary>Puts together one binary glTF 2.0 file, without extensions, except for light that is brighter than white.</summary>
 internal sealed class Glb
 {
     private const int Float = 5126, Byte = 5121, Short = 5123, Int = 5125, VertexData = 34962, IndexData = 34963;
@@ -21,7 +21,7 @@ internal sealed class Glb
         return _textures.Count - 1;
     }
 
-    public int Material(string name, int color, int normal, int surface, float roughness, bool torn = false)
+    public int Material(string name, int color, int normal, int surface, float roughness, bool torn = false, Vector3 glow = default)
     {
         JsonObject Texture(int i) => new() { ["index"] = i };
         _materials.Add(new JsonObject
@@ -30,16 +30,32 @@ internal sealed class Glb
             ["pbrMetallicRoughness"] = new JsonObject { ["baseColorTexture"] = Texture(color), ["metallicRoughnessTexture"] = Texture(surface), ["roughnessFactor"] = MathF.Round(roughness, 3) },
             ["normalTexture"] = Texture(normal),
         });
+        if (glow != default) Shine(glow, color);
         if (torn) (_materials[^1]!["alphaMode"], _materials[^1]!["alphaCutoff"]) = ("MASK", 0.5f);
         return _materials.Count - 1;
     }
 
     /// <summary>A material without textures: all colour comes from the vertices.</summary>
-    public int PlainMaterial(string name, float roughness)
+    public int PlainMaterial(string name, float roughness, Vector3 glow = default)
     {
         _materials.Add(new JsonObject { ["name"] = name, ["pbrMetallicRoughness"] = new JsonObject { ["metallicFactor"] = 0, ["roughnessFactor"] = MathF.Round(roughness, 3) } });
+        if (glow != default) Shine(glow, null);
         return _materials.Count - 1;
     }
+
+    /// <summary>Lets the last material shine. A light brighter than white needs an extension; loaders that do not know it show it as bright as white.</summary>
+    private void Shine(Vector3 glow, int? picture)
+    {
+        float strength = MathF.Max(1, MathF.Max(glow.X, MathF.Max(glow.Y, glow.Z)));
+        var c = glow / strength;
+        var material = _materials[^1]!;
+        material["emissiveFactor"] = new JsonArray(MathF.Round(c.X, 4), MathF.Round(c.Y, 4), MathF.Round(c.Z, 4));
+        if (picture is { } p) material["emissiveTexture"] = new JsonObject { ["index"] = p };
+        if (strength <= 1) return;
+        material["extensions"] = new JsonObject { ["KHR_materials_emissive_strength"] = new JsonObject { ["emissiveStrength"] = MathF.Round(strength, 3) } };
+        _strong = true;
+    }
+    private bool _strong;
 
     public int Mesh(string name, params (Vertex[] Vertices, int[] Indices, int? Material)[] parts)
     {
@@ -88,6 +104,7 @@ internal sealed class Glb
         var root = new JsonObject { ["asset"] = new JsonObject { ["version"] = "2.0", ["generator"] = "BadRocks" }, ["scene"] = 0, ["scenes"] = new JsonArray(new JsonObject { ["nodes"] = _roots }) };
         foreach (var (name, list) in new[] { ("nodes", _nodes), ("meshes", _meshes), ("materials", _materials), ("textures", _textures), ("images", _images), ("accessors", _accessors), ("bufferViews", _views) })
             if (list.Count > 0) root[name] = list;
+        if (_strong) root["extensionsUsed"] = new JsonArray("KHR_materials_emissive_strength");
         // Smooth from near and far, repeating in both directions.
         if (_textures.Count > 0) root["samplers"] = new JsonArray(new JsonObject { ["magFilter"] = 9729, ["minFilter"] = 9987, ["wrapS"] = 10497, ["wrapT"] = 10497 });
         root["buffers"] = new JsonArray(new JsonObject { ["byteLength"] = _data.Length });

@@ -85,6 +85,33 @@ All of these are made. The pictures show them in this order, row by row; there i
 
 Any mineral and any rock type go together. **Showing** says how much of it is above the ground; at 0 nothing is. **Chunk size** is that of the pieces in metres.
 
+## Alien
+
+Formations that no wind, water or frost on Earth would make.
+
+| Kind | What it is |
+|---|---|
+| Meteorite (`meteorite`) | A dark crust with hollows like thumbprints |
+| Impact crater (`crater`) | A ring wall with a hill in the middle, for flat ground |
+| Jagged monolith (`monolith`) | Tall blades of rock grown together, leaning, with splintered tops |
+| Splintered claws (`splinter_claws`) | Broad, fibrous blades that curl over and end in splinters |
+| Ribbed arch (`ribbed_arch`) | A huge arch with one heavy foot, eaten into oval hollows |
+| Canopy rock (`canopy_rock`) | Trunks that spread into one wide roof; one can walk under it |
+| Claw rocks (`claw_rocks`) | Long, curved horns that bend the same way |
+| Twisted spire (`twisted_spire`) | A ribbed tower that winds around itself |
+| Plate tower (`plate_tower`) | Wide plates on a thin stem |
+| Stone rings (`stone_rings`) | Loops of rock standing on end; one can walk through the largest |
+| Hive rock (`hive_rock`) | A dome full of round holes, lined with a mineral that shines |
+| Branching rock (`branching_rock`) | Grown like a coral or a leafless tree |
+| Glowing vents (`vent_rocks`) | Chimneys with something shining inside |
+| Stone bloom (`stone_bloom`) | Petals of rock around a shining core |
+| Floating rock (`floating_rock`) | Flat on top, roots of stone below, finished on every side |
+| Step crystals (`step_crystals`) | Cubes with stairs leading into them, in the colours of bismuth |
+
+**Rock types** of the same world: umbral stone (plum), rust stone (red), viridian (blue-green) and bone stone (pale). Every other kind can be made of them too, so there are alien boulders, cliffs, arches and hoodoos, and these formations can be made of granite.
+
+**Minerals**: lumenite (teal), emberite (amber), voltite (violet), xenite (green) and bismuth. **Glow** lets any mineral shine, in veins, crystals and hollows. It is 0 unless a preset or kind says otherwise. **Night** in the app, or `--night`, shows it.
+
 ## Surfaces
 
 | Kind | What it is |

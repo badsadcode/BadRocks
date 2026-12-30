@@ -88,6 +88,7 @@
         <StackPanel Margin="14,0,16,14">
           <TextBlock Classes="group" Text="Show" />
           <CheckBox x:Name="ShowPerson" Content="Person, 1.8 m" IsChecked="True" />
+          <CheckBox x:Name="ShowNight" Content="Night" ToolTip.Tip="To see what shines by itself" />
           <CheckBox x:Name="ShowCollision" Content="Collision" ToolTip.Tip="The simple body that physics uses" />
           <Grid ColumnDefinitions="92,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="5" Margin="0,6,0,0">
             <TextBlock Text="Detail" VerticalAlignment="Center" />

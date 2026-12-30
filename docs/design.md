@@ -32,6 +32,14 @@ Groups, stacks, scree, outcrops, dolmens and crystals are many closed, convex st
 - Veins are planes through the whole body, so they go on through the chunks.
 - `Deposit.Sound` checks every chunk, and another arrangement is tried if one is not closed.
 
+## Hollows and light
+
+A kind may say with `Shape.Lining` how deep a place is inside a hollow, measured before the rock was stretched to its size. `Dresser.Linings` cuts the triangles along that line. Those that are wholly inside are drawn only as lining; the rock below them is dropped. The border overlaps the rock a little and has a torn edge.
+
+Only the exporter and the preview know about light. `Exporter.GlowOf` turns mineral and slider into it.
+
+`Floats` and `Mined` kinds are `Whole`: finished underneath too, without a foot.
+
 ## Kinds by shape
 
 `Towers.cs`: an outline turned around one or several upright axes (hoodoo, butte, dome, dripstone). `Shapes.cs`: those with a plan of their own. `Standing.cs`: cliffs; `Face` takes something to carve out of the middle, which is how windows and caves join normal pieces.

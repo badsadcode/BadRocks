@@ -61,6 +61,11 @@ public sealed record RockRecipe
     /// <summary>Bands of that mineral through the rock.</summary>
     public float Vein { get; init; }
 
+    /// <summary>How strongly that mineral shines by itself.</summary>
+    public float Glow { get; init; }
+    /// <summary>How far a formation winds, bends or curls.</summary>
+    public float Twist { get; init; } = 0.5f;
+
     // How it breaks and wears
     public float Layers { get; init; } = 0.1f;
     public float LayerHeight { get; init; } = 1.5f;

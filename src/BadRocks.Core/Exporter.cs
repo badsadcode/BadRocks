@@ -70,7 +70,9 @@ public static class Exporter
             json["chunks"] = Pieces("chunk", rock.Chunks);
             json["lumps"] = Pieces("lump", rock.Lumps);
         }
+        if (Light(rock) is { } light) json["glow"] = light;
         if (rock.Kind.Hangs) json["hangs"] = true;
+        if (rock.Kind.Floats) json["floats"] = true;
         if (rock.Kind.Joins) json["ends"] = new JsonArray(End(-1), End(1));
         Write(name + ".rock.json", Encoding.UTF8.GetBytes(json.ToJsonString(new JsonSerializerOptions { WriteIndented = true })));
         return files;
@@ -83,15 +85,18 @@ public static class Exporter
                 float gloss = Gloss(r.Wet);
                 string material = (texture is null ? "badrocks_lowpoly" : shared) + (gloss < 1 ? $"_wet{MathF.Round((1 - gloss) * 100)}" : "");
                 return glb.Mesh(called, [(from.Vertices, from.Indices, Material(material, pictures, shared, 0.9f * gloss, gloss, false)),
-                    .. from.Skins.Select(s => (s.Vertices, s.Indices, (int?)Material(SkinName(s.Name), skins[s.Name], SkinName(s.Name), s.Torn ? 0.6f : 0.2f, 1, s.Torn)))]);
+                    .. from.Skins.Select(s => (s.Vertices, s.Indices, (int?)Material(SkinName(s.Name) + (s.Glows ? Lit() : ""), skins[s.Name], SkinName(s.Name), s.Torn ? 0.6f : 0.2f, 1, s.Torn, s.Glows ? GlowOf(r) : default)))]);
             };
 
-            int Material(string called, byte[][] all, string of, float plain, float gloss, bool torn)
+            int Material(string called, byte[][] all, string of, float plain, float gloss, bool torn, Vector3 glow = default)
             {
                 if (known.TryGetValue(called, out int id)) return id;
                 int[] ids = [.. all.Select((p, i) => glb.Texture(of + "_" + kinds[i], options.TexturesInside ? p : null, options.TexturesInside ? null : $"{of}_{kinds[i]}.png"))];
-                return known[called] = ids.Length == 0 ? glb.PlainMaterial(called, plain) : glb.Material(called, ids[0], ids[1], ids[2], gloss, torn);
+                return known[called] = ids.Length == 0 ? glb.PlainMaterial(called, plain, glow) : glb.Material(called, ids[0], ids[1], ids[2], gloss, torn, glow);
             }
+
+            // The colour of the light belongs to the material, so each mineral that shines needs one of its own.
+            string Lit() => GlowOf(r) == default ? "" : $"_{r.Mineral}_glow{MathF.Round(Steps(r.Glow) * 100)}";
         }
 
         // Chunks or lumps: one file with a node for each, and one with their bodies under the same names.
@@ -137,6 +142,30 @@ public static class Exporter
 
     /// <summary>Wet rocks shine in four steps, so that many can share a material.</summary>
     public static float Gloss(float wet) => 1 - MathF.Round(Math.Clamp(wet, 0, 1) * 4) / 4 * 0.6f;
+
+    private static float Steps(float glow) => MathF.Ceiling(Math.Clamp(glow, 0, 1) * 5 - 1e-3f) / 5;
+
+    /// <summary>The light that the mineral of a rock gives off, linear. It can be brighter than 1.</summary>
+    public static Vector3 GlowOf(RockRecipe r) => RockKind.Get(r.Kind).HasMineral(r) ? Geo.Linear(Mineral.Get(r.Mineral).Glow) * Steps(r.Glow) * 2 : default;
+
+    /// <summary>For a lamp that a game puts there: the middle of all that shines, and its colour.</summary>
+    private static JsonObject? Light(Rock rock)
+    {
+        var glow = GlowOf(rock.Recipe);
+        if (glow == default) return null;
+        Vector3 sum = default;
+        float all = 0;
+        foreach (var s in rock.Levels[0].Skins.Where(s => s.Glows))
+            for (int i = 0; i < s.Indices.Length; i += 3)
+            {
+                Vector3 a = s.Vertices[s.Indices[i]].Position, b = s.Vertices[s.Indices[i + 1]].Position, c = s.Vertices[s.Indices[i + 2]].Position;
+                float area = Vector3.Cross(b - a, c - a).Length() / 2;
+                (sum, all) = (sum + (a + b + c) / 3 * area, all + area);
+            }
+        if (all <= 0) return null;
+        var color = glow / MathF.Max(glow.X, MathF.Max(glow.Y, glow.Z));
+        return new() { ["mineral"] = rock.Recipe.Mineral, ["color"] = Numbers(color), ["strength"] = Short(Steps(rock.Recipe.Glow) * 2), ["at"] = Numbers(sum / all), ["area"] = Short(all) };
+    }
 
     private static JsonObject About(Rock rock) => new() { ["kind"] = rock.Recipe.Kind, ["type"] = rock.Recipe.Rock, ["style"] = rock.Recipe.Style.ToString().ToLowerInvariant(), ["buried"] = Short(rock.Buried), ["fitsSlope"] = Short(rock.Recipe.Slope) };
 

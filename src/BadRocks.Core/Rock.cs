@@ -8,7 +8,7 @@ namespace BadRocks.Core;
 public readonly record struct Vertex(Vector3 Position, Vector3 Normal, Vector2 Uv, uint Color);
 
 /// <summary>A part of a level with a material of its own. Moss, snow and veins lie just above the rock and have ragged edges, crystals and the gravel bed of a heap are solid.</summary>
-/// <param name="Name">moss, snow, vein, crystal or gravel: also the name of its texture.</param>
+/// <param name="Name">moss, snow, vein, lining, crystal or gravel: also the name of its texture.</param>
 public sealed record Skin(string Name, Vertex[] Vertices, int[] Indices)
 {
     public int Triangles => Indices.Length / 3;
@@ -16,6 +16,8 @@ public sealed record Skin(string Name, Vertex[] Vertices, int[] Indices)
     internal int[] Faces { get; init; } = [];
     /// <summary>Cut out along the alpha of its texture.</summary>
     public bool Torn => Name is not ("crystal" or "gravel");
+    /// <summary>Made of the mineral, so that it shines if the recipe says so.</summary>
+    public bool Glows => Name is "vein" or "crystal" or "lining";
 }
 
 /// <summary>One level of detail.</summary>
@@ -67,8 +69,8 @@ public sealed record Rock(RockRecipe Recipe, IReadOnlyList<Level> Levels, Solid 
 
         // Errors on the underside, which nobody sees, hardly count, and little on what a slope might uncover.
         float hidden = -deep + MathF.Min(0.02f, deep * 0.2f);
-        float Care(Vector3 at, Vector3 normal) => kind.Mined ? 1 : at.Y < hidden ? 0.004f : at.Y < 0 ? 0.3f : kind.Joins && at.Z < -r.Depth / 2 + r.Depth * 0.02f ? 0.08f : 1;
-        bool Matters(Vector3 p) => kind.Mined || p.Y > 0 && !(kind.Joins && (p.Z < -r.Depth / 2 + r.Depth * 0.03f || MathF.Abs(p.X) > r.Width / 2 - 1e-4f));
+        float Care(Vector3 at, Vector3 normal) => kind.Whole ? 1 : at.Y < hidden ? 0.004f : at.Y < 0 ? 0.3f : kind.Joins && at.Z < -r.Depth / 2 + r.Depth * 0.02f ? 0.08f : 1;
+        bool Matters(Vector3 p) => kind.Whole || p.Y > 0 && !(kind.Joins && (p.Z < -r.Depth / 2 + r.Depth * 0.03f || MathF.Abs(p.X) > r.Width / 2 - 1e-4f));
 
         var simplifier = new Simplifier(exact, Care);
         int caps = 0;

@@ -5,7 +5,7 @@ extends Node3D
 
 const WALK := 3.0
 ## Rolled, dripped or molten kinds have a texture without edges in the stylized style.
-const SMOOTH := ["cobble", "concretion", "pillow_lava", "lava_flow", "stalactite", "stalagmite", "cave_column", "flowstone", "tufa_tower", "travertine"]
+const SMOOTH := ["cobble", "concretion", "pillow_lava", "lava_flow", "stalactite", "stalagmite", "cave_column", "flowstone", "tufa_tower", "travertine", "meteorite", "hive_rock", "vent_rocks"]
 var failures := 0
 var camera := Camera3D.new()
 var sun := DirectionalLight3D.new()
@@ -55,7 +55,10 @@ func _check(d: Dictionary) -> void:
 			var over: BaseMaterial3D = m.mesh.surface_get_material(1 + s)
 			_expect(m.mesh.surface_get_array_index_len(1 + s) / 3 == int(told.skins[skin]), "%s: the %s has other triangles" % [told.model, skin])
 			_expect(over.vertex_color_use_as_albedo and (low or over.albedo_texture != null), "%s: the %s lost its colours" % [told.model, skin])
-			_expect((over.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR) == (not low and skin in ["moss", "snow", "vein"]), "%s: the %s has the wrong kind of edge" % [told.model, skin])
+			_expect((over.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR) == (not low and skin in ["moss", "snow", "vein", "lining"]), "%s: the %s has the wrong kind of edge" % [told.model, skin])
+			var shines: bool = d.has("glow") and skin in ["vein", "crystal", "lining"]
+			_expect(over.emission_enabled == shines, "%s: the %s %s" % [told.model, skin, "does not shine" if shines else "shines"])
+			if shines: _expect(over.emission_energy_multiplier >= 0.99 and (low or over.emission_texture != null), "%s: the light of the %s is wrong" % [told.model, skin])
 		if d.has("ends"): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		var material: BaseMaterial3D = m.mesh.surface_get_material(0)
 		_expect(material.vertex_color_use_as_albedo, told.model + " lost its vertex colours")
@@ -70,7 +73,7 @@ func _check(d: Dictionary) -> void:
 			var shapes := model.find_children("*", "CollisionShape3D", true, false)
 			_expect(shapes.size() == 1 and shapes[0].get_parent() is StaticBody3D, d.id + " is no static body")
 			if shapes.size() == 1: _expect((shapes[0].shape is ConvexPolygonShape3D) == (d.collision.shape == "convex"), d.id + " has the wrong kind of collision")
-			if d.rock.kind in ["arch", "natural_bridge"]: await _through(d)
+			if d.rock.kind in ["arch", "natural_bridge", "stone_rings", "ribbed_arch"]: await _through(d)
 			if d.rock.kind in ["sea_cave", "dolmen"]: await _into(d)
 			if d.has("hangs"):
 				# Its origin is at the ceiling.
@@ -301,6 +304,7 @@ func _scenery() -> void:
 	person.add_child(body)
 	person.visible = false
 	add_child(person)
+	person.global_position = Vector3(0, 0, -500) # out of the way until needed
 	sun.rotation_degrees = Vector3(-42, 34, 0)
 	sun.shadow_enabled = true
 	add_child(sun)

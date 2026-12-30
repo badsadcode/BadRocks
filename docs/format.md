@@ -1,13 +1,13 @@
 # What is in the files
 
-Plain glTF 2.0 (GLB) without extensions. Metres, +Y up, right-handed, counter-clockwise faces. The origin is in the middle of the rock **at ground level**: put it on the terrain, and the foot below y = 0 disappears in it. Stalactites are the exception: their origin is at the ceiling, and they reach down from it.
+Plain glTF 2.0 (GLB). Only light brighter than white uses an extension, `KHR_materials_emissive_strength`, and loaders that do not know it still show the light, only dimmer. Metres, +Y up, right-handed, counter-clockwise faces. The origin is in the middle of the rock **at ground level**: put it on the terrain, and the foot below y = 0 disappears in it. Stalactites are the exception: their origin is at the ceiling, and they reach down from it. A floating rock has its origin below its lowest point and nothing in the ground.
 
 | File | What |
 |---|---|
 | `name.glb` | the closest level |
 | `name_lod1.glb` to `name_lod3.glb` | coarser levels; tiny rocks have fewer |
 | `name_collision.glb` | the body for physics, without normals or materials |
-| `badrocks_moss_<style>_*.png`, the same for `snow`, `vein`, `crystal`, `gravel` | shared by everything that has some |
+| `badrocks_moss_<style>_*.png`, the same for `snow`, `vein`, `lining`, `crystal`, `gravel` | shared by everything that has some |
 | `name_chunks.glb`, `name_lumps.glb`, and the same with `_collision` | ore only: what it breaks into |
 | `name.rock.json` | everything a program wants to know, and the recipe |
 | `badrocks_<type>_<style>_color.png`, `_normal.png`, `_surface.png` | shared by all rocks of that type and style |
@@ -31,6 +31,8 @@ Plain glTF 2.0 (GLB) without extensions. Metres, +Y up, right-handed, counter-cl
 - `triangles`: all that is drawn, `skins` included.
 - `skins`: the parts with a material of their own, in the order of the surfaces after the first, each with its triangles.
 - `hangs`: only there, and `true`, if the origin is at the ceiling.
+- `floats`: only there, and `true`, if the rock hangs in the air. Place it at any height.
+- `glow`: only there if something shines; see below.
 - `until`: show this level up to this distance in metres. It is measured: at that distance the next level is off by about a pixel and a half, on a screen of 1080 lines with a view of 70 degrees. The last one says where the rock is about four pixels large.
 - `collision.shape`: `convex` for loose rocks, which may also be moved; `surface` for formations that stand still.
 - `ends`: cliff pieces only. To add a piece, put its first end on the last end of the one before, turned by `turn` degrees around Y. `_cliffs` in [check.gd](../godot/check.gd) does it.
@@ -74,15 +76,28 @@ A cliff piece is drawn without its back, its ends and its underside, because the
 
 The textures are nearly grey, with the same average brightness (0.62, linear) for all rocks. Colour, moss, snow and shade come from the vertex colours, multiplied with the texture; so a rock type needs one material however many rocks use it. Moss and snow have an edge of their own: the two nearest levels carry a second surface, a thin skin just above the rock, only where something grows. Its material is a cut-out (`alphaMode: MASK`): the alpha of its texture times that of its vertices decides where it is torn. All rocks share that texture too. It costs a second draw call on those levels; without moss and snow there is none. A rock with snow shows its moss only as colour. Farther levels show both as colour.
 
-Three more things have materials that all rocks of a style share, on every level:
+Four more things have materials that all rocks of a style share, on every level:
 
 | Skin | What | Edge |
 |---|---|---|
 | `vein` | bands of a mineral, ore included, cut along their borders, just above the rock | cut-out |
+| `lining` | the inside of a hollow; only its border overlaps the rock, deeper in the rock below it is left out | cut-out |
 | `crystal` | crystals and the inside of a geode, smooth and glossy | solid |
 | `gravel` | the bed of scree, moraines and gravel patches | solid |
 
-The mineral is only a vertex colour, so quartz and gold use the same material.
+The mineral is only a vertex colour, so quartz and gold use the same material. Unless it glows:
+
+### Glow
+
+With **Glow** above 0, `vein`, `lining` and `crystal` shine by themselves, in the colour of light that belongs to the mineral. That colour is in the material, so there is one for each mineral and each of five steps of brightness (`..._lumenite_glow60`). The textures stay shared.
+
+A glowing material does not light anything around it. If the ground and walls should catch the light, put a lamp there; the JSON says where:
+
+```json
+"glow": { "mineral": "lumenite", "color": [0.036, 1, 0.8], "strength": 1.2, "at": [0.1, 2.2, 0], "area": 3.4 }
+```
+
+`color` is linear, `at` is the middle of all that shines, `area` how much of it there is in square metres.
 
 Rolled, dripped and molten kinds (cobbles, stone balls, dripstone, lava, travertine) have their own stylized textures (`badrocks_<type>_rolled_stylized_*`), without chips.
 

@@ -32,11 +32,13 @@ public class SurfaceTests
             // The triangles that are drawn are the same surface. Some leave out what nobody sees, and crystals and gravel have a material of their own.
             int drawn = level.Indices.Length / 3 + level.Skins.Where(s => !s.Torn).Sum(s => s.Triangles);
             if (rock.Kind.Joins && r.Closed == 0) Assert.True(drawn < level.Solid.Count, who);
+            // Nor the rock below the lining of a hollow.
+            else if (level.Skins.Any(s => s.Name == "lining")) Assert.InRange(drawn, level.Solid.Count / 3, level.Solid.Count);
             else if (rock.Kind.Hidden is null) Assert.Equal(level.Solid.Marks?.Count(m => !m.Hidden) ?? level.Solid.Count, drawn);
             Assert.Equal(level.Skins.Count, level.Skins.Select(s => s.Name).Distinct().Count());
             foreach (var cover in level.Skins)
             {
-                Assert.True(cover.Triangles > 0 && cover.Name switch { "moss" => r.Moss > 0 && r.Snow == 0, "snow" => r.Snow > 0, "vein" => r.Vein > 0, _ => rock.Kind.Heaped }, $"{cover.Name}: {who}");
+                Assert.True(cover.Triangles > 0 && cover.Name switch { "moss" => r.Moss > 0 && r.Snow == 0, "snow" => r.Snow > 0, "vein" => r.Vein > 0, "lining" => rock.Kind.Mineral && !rock.Kind.Heaped, _ => rock.Kind.Heaped }, $"{cover.Name}: {who}");
                 Assert.All(cover.Vertices, v => Assert.InRange(v.Normal.Length(), 0.99f, 1.01f));
                 Assert.All(cover.Indices, i => Assert.InRange(i, 0, cover.Vertices.Length - 1));
             }
@@ -97,7 +99,7 @@ public class SurfaceTests
             var (min, max) = Samples.Make(r).Bounds;
             if (RockKind.Get(r.Kind).Hangs) (min, max) = (-max, -min);
             // For ore it is the height of the whole body, most of which is under the ground.
-            if (RockKind.Get(r.Kind).Mined) max.Y -= min.Y;
+            if (RockKind.Get(r.Kind).Whole) max.Y -= min.Y;
             // Wear takes something off; nothing may stick out far.
             Assert.True(max.Y > r.Height * 0.8f && max.Y < r.Height * 1.12f, $"{max.Y} m high: {r.Say()}");
             Assert.True(max.X - min.X > r.Width * 0.6f && max.X - min.X < r.Width * 1.15f, $"{max.X - min.X} m wide: {r.Say()}");
@@ -108,7 +110,7 @@ public class SurfaceTests
     [Fact]
     public void The_foot_stays_hidden_on_slopes()
     {
-        foreach (var usual in Samples.Usual)
+        foreach (var usual in Samples.Usual.Where(r => !RockKind.Get(r.Kind).Floats))
             foreach (float slope in new[] { usual.Slope, 35 })
             {
                 var r = usual with { Slope = slope };
@@ -136,7 +138,7 @@ public class SurfaceTests
             float Apart(Solid a, Solid b)
             {
                 var probe = new SurfaceProbe(b);
-                var far = a.Points.Where(p => RockKind.Get(r.Kind).Mined || (RockKind.Get(r.Kind).Hangs ? -p.Y : p.Y) > 0 && !(RockKind.Get(r.Kind).Joins && p.Z < -r.Depth * 0.47f)).Select(probe.Distance).Order().ToList();
+                var far = a.Points.Where(p => RockKind.Get(r.Kind).Whole || (RockKind.Get(r.Kind).Hangs ? -p.Y : p.Y) > 0 && !(RockKind.Get(r.Kind).Joins && p.Z < -r.Depth * 0.47f)).Select(probe.Distance).Order().ToList();
                 return far.Count == 0 ? 0 : far[^1];
             }
         }

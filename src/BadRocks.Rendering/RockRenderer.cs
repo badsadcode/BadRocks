@@ -73,7 +73,7 @@ public sealed unsafe class RockRenderer : IDisposable
     public FrameStats Render(View v)
     {
         // Everything a frame needs is uploaded first, because that changes the bindings.
-        var draws = new List<(Gpu Mesh, Matrix4x4 Model, Pictures? Pictures, float Rough, bool Torn)>();
+        var draws = new List<(Gpu Mesh, Matrix4x4 Model, Pictures? Pictures, float Rough, bool Torn, Vector3 Glow)>();
         var open = new List<(Gpu Mesh, Matrix4x4 Model)>();
         int triangles = 0, shown = 0;
         float nearer = MathF.Tan(v.Angle / 2) / MathF.Tan(0.61f);
@@ -84,7 +84,7 @@ public sealed unsafe class RockRenderer : IDisposable
             var level = rock.Levels[shown];
             if (!_meshes.TryGetValue((rock, shown), out var mesh)) _meshes[(rock, shown)] = mesh = Create(level.Vertices, level.Indices);
             var texture = RockTexture.For(rock.Recipe, v.TextureSize);
-            draws.Add((mesh, placed.Place, texture is null ? null : Load(texture), Exporter.Gloss(rock.Recipe.Wet), false));
+            draws.Add((mesh, placed.Place, texture is null ? null : Load(texture), Exporter.Gloss(rock.Recipe.Wet), false, default));
             if (rock.Kind.Joins && rock.Recipe.Closed == 0)
             {
                 if (!_cuts.TryGetValue((rock, shown), out var cut)) _cuts[(rock, shown)] = cut = Create([.. level.Solid.Points.Select(p => new Vertex(p, Vector3.UnitY, default, uint.MaxValue))], [.. level.Solid.Triangles]);
@@ -94,7 +94,7 @@ public sealed unsafe class RockRenderer : IDisposable
             {
                 if (!_skins.TryGetValue(skin, out var over)) _skins[skin] = over = Create(skin.Vertices, skin.Indices);
                 var painted = RockTexture.For(skin.Name, rock.Recipe.Style, v.TextureSize);
-                draws.Add((over, placed.Place, painted is null ? null : Load(painted), painted is null && !skin.Torn ? 0.25f : 1, skin.Torn && painted is not null));
+                draws.Add((over, placed.Place, painted is null ? null : Load(painted), painted is null && !skin.Torn ? 0.25f : 1, skin.Torn && painted is not null, skin.Glows ? Exporter.GlowOf(rock.Recipe) : default));
             }
             triangles += level.Triangles;
             if (v.Collision && !_bodies.ContainsKey(rock)) _bodies[rock] = Create([.. rock.Body.Points.Select(p => new Vertex(p, Vector3.UnitY, default, uint.MaxValue))], [.. rock.Body.Triangles]);
@@ -102,7 +102,7 @@ public sealed unsafe class RockRenderer : IDisposable
         var (min, max) = Scenes.Bounds(_scene);
         if (v.Person is { } at)
         {
-            draws.Add((_person, Matrix4x4.CreateTranslation(at), null, 1, false));
+            draws.Add((_person, Matrix4x4.CreateTranslation(at), null, 1, false, default));
             (min, max) = (Vector3.Min(min, at - new Vector3(0.3f, 0, 0.3f)), Vector3.Max(max, at + new Vector3(0.3f, 1.8f, 0.3f)));
         }
         var centre = (min + max) / 2;
@@ -120,13 +120,16 @@ public sealed unsafe class RockRenderer : IDisposable
         _gl.PolygonOffset(1.5f, 3);
         // Both sides, because cliff pieces have no backs.
         _gl.Disable(EnableCap.CullFace);
-        foreach (var (mesh, model, _, _, torn) in draws) { if (torn) continue; Set(_depth, "uModel", model); Draw(mesh.Vao, PrimitiveType.Triangles, mesh.Count); }
+        foreach (var (mesh, model, _, _, torn, _) in draws) { if (torn) continue; Set(_depth, "uModel", model); Draw(mesh.Vao, PrimitiveType.Triangles, mesh.Count); }
         _gl.Disable(EnableCap.PolygonOffsetFill);
         _gl.Enable(EnableCap.CullFace);
 
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _msaa);
         _gl.Viewport(0, 0, (uint)v.Width, (uint)v.Height);
-        _gl.ClearColor(v.Background.X, v.Background.Y, v.Background.Z, 1);
+        var day = v.Night ? new Vector3(0.05f, 0.065f, 0.11f) : Vector3.One;
+        // The background is sRGB, light is not.
+        var background = v.Background * new Vector3(MathF.Pow(day.X, 1 / 2.2f), MathF.Pow(day.Y, 1 / 2.2f), MathF.Pow(day.Z, 1 / 2.2f));
+        _gl.ClearColor(background.X, background.Y, background.Z, 1);
         _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         var projection = v.Camera * v.Projection;
         Bind(4, _shadowMap);
@@ -140,13 +143,14 @@ public sealed unsafe class RockRenderer : IDisposable
         Use(_rocks);
         Set(_rocks, "uTint", new Vector3(0.93f, 0.72f, 0.36f));
         Set(_rocks, "uColor", 0); Set(_rocks, "uNormal", 1); Set(_rocks, "uSurface", 2);
-        foreach (var (mesh, model, pictures, rough, torn) in draws)
+        foreach (var (mesh, model, pictures, rough, torn, glow) in draws)
         {
             if (pictures is not null) { Bind(0, pictures.Color); Bind(1, pictures.Normal); Bind(2, pictures.Surface); }
             Set(_rocks, "uMode", v.Mode switch { ViewMode.Wireframe => 1, ViewMode.Clay => 2, _ => pictures is null ? 3 : 0 });
             Set(_rocks, "uTorn", torn ? 1 : 0);
             if (torn) _gl.Enable(EnableCap.SampleAlphaToCoverage); else _gl.Disable(EnableCap.SampleAlphaToCoverage);
             Set(_rocks, "uRough", rough);
+            Set(_rocks, "uGlow", glow);
 
             Set(_rocks, "uModel", model);
             if (v.Mode == ViewMode.Wireframe) Draw(mesh.Lines, PrimitiveType.Lines, mesh.Count * 2); else Draw(mesh.Vao, PrimitiveType.Triangles, mesh.Count);
@@ -179,7 +183,7 @@ public sealed unsafe class RockRenderer : IDisposable
         void Use(uint program)
         {
             _gl.UseProgram(program);
-            Set(program, "uViewProjection", projection); Set(program, "uLight", light); Set(program, "uSun", Sun); Set(program, "uEye", v.Eye);
+            Set(program, "uViewProjection", projection); Set(program, "uLight", light); Set(program, "uSun", Sun); Set(program, "uDay", day); Set(program, "uEye", v.Eye);
             Set(program, "uTexel", reach * 2 / ShadowSize); Set(program, "uShadow", 4);
         }
     }

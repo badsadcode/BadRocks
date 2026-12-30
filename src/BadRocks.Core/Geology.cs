@@ -91,10 +91,13 @@ public sealed class Geology
     /// <summary>And how far it was moved before that.</summary>
     public Vector3 Shift { get; set; }
 
+    /// <summary>Where a place of the finished rock was before it was stretched.</summary>
+    public Vector3 Before(Vector3 p) => p / (p.Y > 0 ? Stretch : Stretch with { Y = 1 }) - Shift;
+
     /// <summary>Which layer a place is in, from 0 to 1 as a random number, for its colour.</summary>
     public (float Value, float Edge) LayerAt(Vector3 p)
     {
-        var bed = Bed(Vector3.Dot(p / (p.Y > 0 ? Stretch : Stretch with { Y = 1 }) - Shift, _up));
+        var bed = Bed(Vector3.Dot(Before(p), _up));
         return (Noise.Random(bed.Cell, 3, 0, _family), bed.Edge);
     }
 

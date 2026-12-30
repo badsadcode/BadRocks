@@ -5,7 +5,7 @@ namespace BadRocks.Core.Kinds;
 /// <summary>Formations with a plan of their own.</summary>
 internal static class Shapes
 {
-    private static Shape Of(RockRecipe r, float deep, Geology geology, float loose, Func<Vector3, float> field) =>
+    internal static Shape Of(RockRecipe r, float deep, Geology geology, float loose, Func<Vector3, float> field) =>
         new() { Min = new(-r.Width / 2, -deep, -r.Depth / 2), Max = new(r.Width / 2, r.Height, r.Depth / 2), Loose = geology.Reach + loose, Geology = geology, Field = p => MathF.Max(field(p), -deep - p.Y) };
 
     /// <summary>Distance to a box with rounded edges.</summary>

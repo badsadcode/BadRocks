@@ -14,7 +14,7 @@ internal static class Shaders
         """;
 
     private const string Common = """
-        uniform highp sampler2DShadow uShadow; uniform mat4 uLight; uniform vec3 uSun; uniform vec3 uEye; uniform float uTexel;
+        uniform highp sampler2DShadow uShadow; uniform mat4 uLight; uniform vec3 uSun; uniform vec3 uDay; uniform vec3 uEye; uniform float uTexel;
         float shadow(vec3 at, vec3 n) {
             vec3 s = (uLight * vec4(at + n * uTexel * 2.0, 1.0)).xyz * 0.5 + 0.5;
             if (any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0)))) return 1.0;
@@ -34,7 +34,7 @@ internal static class Shaders
 
     public const string RockFragment = "in vec3 vWorld; in vec3 vNormal; in vec2 vUv; in vec4 vShade;\n" + Common + """
 
-        uniform sampler2D uColor; uniform sampler2D uNormal; uniform sampler2D uSurface; uniform float uRough; uniform int uMode; uniform int uTorn; uniform vec3 uTint;
+        uniform sampler2D uColor; uniform sampler2D uNormal; uniform sampler2D uSurface; uniform float uRough; uniform int uMode; uniform int uTorn; uniform vec3 uTint; uniform vec3 uGlow;
         out vec4 oColor;
         void main() {
             if (uMode == 1) { oColor = vec4(uTint, 1.0); return; }
@@ -65,6 +65,8 @@ internal static class Shaders
             float spec = a2 / (3.1416 * q * q) * 0.25 / mix(max(dot(n, uSun), 0.1) * nv + 0.05, 1.0, a);
             vec3 fresnel = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
             light += min(spec, 12.0) * f0 * vec3(1.75, 1.60, 1.38) * sun + sky(reflect(-view, n)) * fresnel * (1.0 - rough * 0.65);
+            light *= uDay;
+            if (uMode != 2) light += uGlow * (uMode == 0 ? picture.rgb : vec3(1.0));
             oColor = vec4(finish(light), min(cover, 1.0));
         }
         """;
@@ -79,7 +81,7 @@ internal static class Shaders
         void main() {
             vec3 n = normalize(vNormal), base = pow(uBackground, vec3(2.2));
             float lit = shadow(vWorld, n), fade = 1.0 - smoothstep(0.4, 1.0, distance(vWorld, uCentre) / uReach);
-            vec3 c = base * mix(1.0, mix(0.34, 1.0, lit), fade);
+            vec3 c = base * uDay * mix(1.0, mix(0.34, 1.0, lit), fade);
             oColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
         }
         """;

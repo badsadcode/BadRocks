@@ -17,8 +17,8 @@ public enum Dug
 /// <summary>One rock somewhere in a picture.</summary>
 public sealed record Placed(Rock Rock, Matrix4x4 Place)
 {
-    /// <summary>On the ground. What hangs from a ceiling is lifted, so that there is room below it, and so is ore that has been dug free.</summary>
-    internal static Matrix4x4 Lift(Rock rock, Dug dug) => rock.Kind.Mined && dug != Dug.Buried ? Matrix4x4.CreateTranslation(0, -rock.Bounds.Min.Y, 0) : rock.Kind.Hangs ? Matrix4x4.CreateTranslation(0, -rock.Bounds.Min.Y * 1.25f, 0) : Matrix4x4.Identity;
+    /// <summary>On the ground. What floats or hangs from a ceiling is lifted, so that there is room below it, and so is ore that has been dug free.</summary>
+    internal static Matrix4x4 Lift(Rock rock, Dug dug) => rock.Kind.Mined && dug != Dug.Buried ? Matrix4x4.CreateTranslation(0, -rock.Bounds.Min.Y, 0) : rock.Kind.Floats ? Matrix4x4.CreateTranslation(0, rock.Recipe.Height * 0.3f, 0) : rock.Kind.Hangs ? Matrix4x4.CreateTranslation(0, -rock.Bounds.Min.Y * 1.25f, 0) : Matrix4x4.Identity;
 }
 
 public static class Scenes
@@ -95,6 +95,8 @@ public sealed record View(int Width, int Height, Vector3 Eye, Vector3 Target)
     public int Level { get; init; } = -1;
     public bool Collision { get; init; }
     public bool Ground { get; init; } = true;
+    /// <summary>Hardly any light from outside, to see what shines by itself.</summary>
+    public bool Night { get; init; }
     /// <summary>Degrees that the ground is tilted, to see whether the foot stays hidden.</summary>
     public float Slope { get; init; }
     /// <summary>Where a person stands for scale, if anywhere.</summary>

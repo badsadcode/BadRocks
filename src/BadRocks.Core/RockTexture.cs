@@ -29,9 +29,9 @@ public sealed record RockTexture(Image Color, Image Normal, Image Surface)
 
     private static RockTexture Paint(string rock, Style style, int n)
     {
-        Func<float, float, Spot> painter = rock == "crystal" ? Crystal : rock == "gravel" ? Gravel(style) : rock == "vein" ? Vein(style) : rock == "snow" ? Snow : rock == "moss" ? style == Style.Stylized ? Clumps : Tufts : rock.EndsWith(Rolled) ? Worn(rock[..^Rolled.Length]) : style == Style.Stylized ? Painted(rock) : rock switch
+        Func<float, float, Spot> painter = rock == "crystal" ? Crystal : rock == "gravel" ? Gravel(style) : rock == "vein" ? Vein(style) : rock == "lining" ? Lining(style) : rock == "snow" ? Snow : rock == "moss" ? style == Style.Stylized ? Clumps : Tufts : rock.EndsWith(Rolled) ? Worn(rock[..^Rolled.Length]) : style == Style.Stylized ? Painted(rock) : rock switch
         {
-            "granite" => Granite, "limestone" => Limestone, "sandstone" => Sandstone, "slate" => Slate, "basalt" => Basalt, "marble" => Marble, "obsidian" => Obsidian, _ => Chalk,
+            "granite" => Granite, "limestone" => Limestone, "sandstone" => Sandstone, "slate" => Slate, "basalt" => Basalt, "marble" => Marble, "obsidian" => Obsidian, "umbral" => Umbral, "rust" => Rust, "viridian" => Viridian, "bone" => Bone, _ => Chalk,
         };
         var spots = new Spot[n * n];
         Parallel.For(0, n, Geo.Threads, y => { for (int x = 0; x < n; x++) spots[y * n + x] = painter((x + 0.5f) / n, (y + 0.5f) / n); });
@@ -195,7 +195,58 @@ public sealed record RockTexture(Image Color, Image Normal, Image Surface)
         return new(ring * 1.5f + (id - 0.5f) * 5 * Geo.Smooth(0, 0.06f, next - near) + lumps * 3, Grey(1 + lumps * 0.16f + flow * 0.22f + ring * 0.05f), 0.13f + MathF.Max(0, lumps) * 0.12f);
     }
 
+    // ---------------------------------------------------------------- not of this world
+
+    /// <summary>Plates like the skin of a lizard, with pale seams.</summary>
+    private static Spot Umbral(float u, float v)
+    {
+        float wu = u + Cloud(u, v, 8, 8, 1, 3) * 0.035f, wv = v + Cloud(u, v, 8, 8, 2, 3) * 0.035f, lumps = Cloud(u, v, 5, 5, 3, 5), fine = Cloud(u, v, 110, 110, 4, 3);
+        var (near, next, id) = Cells(wu, wv, 15, 15, 5);
+        var (_, x2, i2) = Cells(wu, wv, 46, 46, 6);
+        // Seams open and close again, and in places there are no plates at all.
+        float there = Geo.Smooth(-0.35f, 0.3f, Cloud(u, v, 5, 5, 7, 3)), seam = Geo.Smooth(0.14f, 0.02f, next - near) * there, dome = Geo.Smooth(0, 0.5f, next - near) * there;
+        return new(lumps * 8 + dome * 6 + (i2 - 0.5f) * 1.4f + fine * 0.8f, Vector3.Lerp(Grey(0.92f + lumps * 0.2f + (id - 0.5f) * 0.24f * there + fine * 0.1f), new(1.55f, 1.42f, 1.45f), seam * 0.6f), 0.62f + seam * 0.25f + lumps * 0.08f);
+    }
+
+    /// <summary>Holes of burst bubbles, half filled with dust.</summary>
+    private static Spot Rust(float u, float v)
+    {
+        float lumps = Cloud(u, v, 5, 6, 1, 6), dust = Geo.Smooth(-0.3f, 0.35f, Cloud(u, v, 6, 9, 2, 5)), fine = Cloud(u, v, 130, 130, 3, 3), crack = Cracks(u, v, 9, 3, 0.07f);
+        var (near, _, id) = Cells(u + Cloud(u, v, 30, 30, 4, 2) * 0.01f, v, 34, 34, 5);
+        float hole = id < 0.45f ? Geo.Smooth(0.1f + id * 0.75f, 0.04f, near) * Geo.Smooth(0.75f, 0.2f, dust) : 0;
+        return new(lumps * 11 + dust * 1.5f - hole * 6 + fine * (1.4f - dust) - crack * 5, Vector3.Lerp(new(0.72f, 0.7f, 0.74f), new(1.16f, 1.1f, 1.02f), dust) * (1 + lumps * 0.2f + fine * 0.1f) * (1 - hole * 0.45f - crack * 0.35f), 0.78f + dust * 0.18f);
+    }
+
+    /// <summary>Bands that swirl around each other, as in agate.</summary>
+    private static Spot Viridian(float u, float v)
+    {
+        float bend = Cloud(u, v, 3, 3, 1, 4), lumps = Cloud(u, v, 4, 4, 2, 5), fine = Cloud(u, v, 150, 150, 3, 2);
+        float line = MathF.Sin(MathF.Tau * (v * 9 + bend * 2.6f)), thin = MathF.Sin(MathF.Tau * (v * 34 + bend * 9.5f)), strong = 0.5f + 0.5f * Cloud(u, v, 4, 4, 4, 2);
+        return new(lumps * 7 + line * 1.6f + thin * 0.5f, Grey(1 + line * 0.2f * strong + thin * 0.12f * strong + lumps * 0.18f + fine * 0.05f), 0.44f + lumps * 0.12f - line * 0.05f);
+    }
+
+    /// <summary>A net of little struts with holes between them.</summary>
+    private static Spot Bone(float u, float v)
+    {
+        float wu = u + Cloud(u, v, 12, 12, 1, 3) * 0.03f, wv = v + Cloud(u, v, 12, 12, 2, 3) * 0.03f, lumps = Cloud(u, v, 5, 5, 3, 5), open = Geo.Smooth(-0.25f, 0.4f, Cloud(u, v, 5, 5, 4, 3));
+        var (near, next, id) = Cells(wu, wv, 38, 30, 5);
+        float pore = Geo.Smooth(0.12f, 0.45f, next - near) * open * (0.4f + 0.6f * id), fine = Cloud(u, v, 140, 140, 6, 2);
+        return new(lumps * 9 - pore * 5.5f + fine * 0.7f, Grey(1.06f + lumps * 0.2f + fine * 0.06f) * (1 - pore * 0.42f), 0.86f);
+    }
+
     // ---------------------------------------------------------------- minerals
+
+    /// <summary>What lines a hollow: small round cells side by side, brightest in their middle.</summary>
+    private static Func<float, float, Spot> Lining(Style style)
+    {
+        int many = style == Style.Stylized ? 11 : 22;
+        return (u, v) =>
+        {
+            var (near, next, id) = Cells(u + Cloud(u, v, 14, 14, 61, 2) * 0.02f, v + Cloud(u, v, 14, 14, 62, 2) * 0.02f, many, many, 63);
+            float dome = Geo.Smooth(0, 0.55f, next - near), patch = Cloud(u, v, 5, 5, 64, 3);
+            return new(dome * 6 + patch * 4, Grey(0.5f + dome * 0.62f + (id - 0.5f) * 0.3f + patch * 0.15f), 0.4f, Torn(patch * 0.5f + (dome - 0.55f) * 0.6f));
+        };
+    }
 
     /// <summary>Clear faces with a few fine lines and clouds inside.</summary>
     private static Spot Crystal(float u, float v)
@@ -285,7 +336,8 @@ public sealed record RockTexture(Image Color, Image Normal, Image Surface)
         var (fx, fy, chip, stroke, rough) = rock switch
         {
             "slate" => (3, 13, 0.24f, 0.10f, 0.66f), "sandstone" => (2, 9, 0.16f, 0.16f, 0.9f), "limestone" => (4, 6, 0.18f, 0.10f, 0.9f),
-            "basalt" => (5, 5, 0.20f, 0.10f, 0.8f), "marble" => (3, 3, 0.15f, 0.12f, 0.55f), "obsidian" => (3, 3, 0.2f, 0.12f, 0.16f), "chalk" => (3, 5, 0.17f, 0.12f, 0.95f), _ => (4, 4, 0.17f, 0.10f, 0.85f),
+            "basalt" => (5, 5, 0.20f, 0.10f, 0.8f), "marble" => (3, 3, 0.15f, 0.12f, 0.55f), "obsidian" => (3, 3, 0.2f, 0.12f, 0.16f), "chalk" => (3, 5, 0.17f, 0.12f, 0.95f),
+            "umbral" => (5, 5, 0.24f, 0.10f, 0.7f), "rust" => (4, 5, 0.19f, 0.15f, 0.92f), "viridian" => (2, 7, 0.17f, 0.18f, 0.55f), "bone" => (6, 6, 0.15f, 0.1f, 0.9f), _ => (4, 4, 0.17f, 0.10f, 0.85f),
         };
         int seed = (int)(uint)Rng.Key(7, rock);
         return (u, v) =>

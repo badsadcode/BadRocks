@@ -65,7 +65,7 @@ static int Run(string[] args)
             return CliffPicture(a);
         case "textures":
         {
-            var types = RockType.All.Select(t => t.Id).Concat(["moss", "snow", "vein", "crystal"]).Where(t => a.Text("rock") is not { } wanted || wanted.Split(',').Contains(t)).ToList();
+            var types = RockType.All.Select(t => t.Id).Concat(["moss", "snow", "vein", "crystal", "lining"]).Where(t => a.Text("rock") is not { } wanted || wanted.Split(',').Contains(t)).ToList();
             int size = a.Number("size", 512);
             var pictures = from s in new[] { Style.Realistic, Style.Stylized } from t in types let x = RockTexture.For(t, s, size)! select a.Has("normal") ? x.Normal : x.Color;
             Save(a.Text("out") ?? "textures.png", Sheet([.. pictures], types.Count));
@@ -88,7 +88,7 @@ static int Run(string[] args)
                 badrocks recipe <kind> [--out file]        a recipe to edit
                 badrocks stats [<kind>]                    triangles, distances, collision
                 badrocks picture <kind> [--out file.png]   a picture; --yaw 0.6 --pitch 0.26 --level 0 --view shaded|wireframe|clay --collision --person --size 640
-                                                           ore: --dug free|buried|apart
+                                                           ore: --dug free|buried|apart   what shines: --night
                 badrocks sheet --kinds a,b --rocks c,d --styles e,f   pictures of all combinations
                 badrocks cliff                             five pieces of one family joined
                 badrocks textures                          all textures
@@ -173,7 +173,7 @@ static CoreImage Shot(Snapshot camera, Rock rock, Arguments a)
 
 static View Change(View v, Rock rock, Arguments a) => v with
 {
-    Level = a.Number("level", 0), Collision = a.Has("collision"), Slope = a.Real("slope", 0),
+    Level = a.Number("level", 0), Collision = a.Has("collision"), Slope = a.Real("slope", 0), Night = a.Has("night"),
     Mode = a.Text("view") is { } mode ? Enum.Parse<ViewMode>(mode, true) : ViewMode.Shaded,
     Person = a.Has("person") ? new Vector3(0, 0, rock.Bounds.Max.Z + 0.5f) : null,
 };
@@ -224,7 +224,7 @@ static void Save(string path, CoreImage picture)
 /// <summary>Words, --name value, and --switch.</summary>
 internal sealed class Arguments
 {
-    private static readonly HashSet<string> Switches = ["godot", "inside", "no-levels", "no-collision", "collision", "person", "normal"];
+    private static readonly HashSet<string> Switches = ["godot", "inside", "no-levels", "no-collision", "collision", "person", "normal", "night"];
     private static readonly HashSet<string> Named = ["rock", "style", "seed", "count", "name", "color", "mineral", "set", "out", "texture", "size", "yaw", "pitch", "level", "view", "slope", "dug", "columns", "kinds", "rocks", "styles"];
     private readonly List<string> _words = [];
     private readonly List<(string Name, string Value)> _named = [];

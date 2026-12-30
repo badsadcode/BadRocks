@@ -10,7 +10,7 @@ internal static class Piles
     private static RockKind Of(string id, string label, string family, string about, int budget, Func<RockRecipe, RockRecipe> usual, Action<RockRecipe, Heap, Rng> build, string rock = "granite", params string[] uses) =>
         new(id, label, family, about)
         {
-            Rock = rock, Budget = budget, Heaped = true, Mineral = id is "crystals" or "geode", Uses = [.. Usual, .. uses], Usual = usual,
+            Rock = rock, Budget = budget, Heaped = true, Mineral = id is "crystals" or "geode" or "step_crystals", Uses = [.. Usual, .. uses], Usual = usual,
             Make = (r, deep) =>
             {
                 var heap = new Heap(r, r.Style == Style.LowPoly ? 1 : 0);
@@ -321,6 +321,72 @@ internal static class Piles
                 for (int i = 0; i < around; i++) triangles.AddRange([points.Count - 1, P(rows - 1, i + 1), P(rows - 1, i)]);
                 lining[triangles.Count / 3] = around * (2 * rings + 1);
                 return new(points, triangles);
+            }
+        }, "basalt") with { Uses = ["stones", "mineral"] };
+
+    public static readonly RockKind StepCrystals = Of("step_crystals", "Step crystals", "Alien", "Cubes that grew faster along their edges than on their faces, so that stairs lead into them, as bismuth does", 1200,
+        r => r with { Width = 2.8f, Height = 2.4f, Depth = 2.4f, Slope = 10, Stones = 0.45f, Lichen = 0.5f, Mineral = "bismuth" }, (r, heap, random) =>
+        {
+            float w = r.Width / 2, d = r.Depth / 2, h = r.Height, size = MathF.Min(w, MathF.Min(d, h * 0.6f)) * 0.52f;
+            var bed = new Vector3(w * 0.8f, h * 0.16f, d * 0.8f);
+            heap.Add(new Stone { Tone = Tone(random), Keep = true, Foot = true }.Cut(Rough(r, random, bed), Bevel(r, bed)));
+            // All of them grew in the same directions, only a little askew.
+            var turn = Quaternion.CreateFromYawPitchRoll(random.Between(0, MathF.Tau), random.Between(0.1f, 0.3f), random.Between(0.1f, 0.3f));
+            var cubes = new List<(Vector3 At, float Size)> { (new(0, size * 0.75f, 0), size) };
+            int count = Few(r, 4 + (int)(r.Stones * 11), 0.7f);
+            for (int tries = 0; cubes.Count < count && tries < count * 8; tries++)
+            {
+                var from = cubes[(int)(random.Next() * MathF.Min(cubes.Count, 6) * 0.999f)];
+                float s = from.Size * random.Between(0.45f, 0.8f);
+                Vector3 way = default;
+                int axis = (int)(random.Next() * 2.999f);
+                way[axis] = axis == 1 || random.Next() < 0.5f ? 1 : -1;
+                way[(axis + 1) % 3] = random.Around(0.75f);
+                way[(axis + 2) % 3] = random.Around(0.75f);
+                // Far enough in to reach the lowest step.
+                float off = MathF.Min(from.Size + s * 0.45f, from.Size * 0.62f + s);
+                way[axis] *= off;
+                way[(axis + 1) % 3] *= from.Size;
+                way[(axis + 2) % 3] *= from.Size;
+                var at = from.At + way;
+                if (at.Y < -s * 0.2f || cubes.Any(c => Vector3.Distance(c.At, at) < (c.Size + s) * 0.62f)) continue;
+                cubes.Add((at, s));
+            }
+            foreach (var (at, s) in cubes)
+                heap.Add(new Stone { Mineral = true, Convex = false, Tone = Tone(random), Keep = s > size * 0.4f }.From(s > size * 0.35f ? [Hopper(s, 3), Hopper(s, 1), Hopper(s, 0)] : [Hopper(s, 1), Hopper(s, 0)]).Turned(Quaternion.CreateFromYawPitchRoll(random.Around(0.05f), random.Around(0.05f), random.Around(0.05f))).Moved(at).Moved(p => Vector3.Transform(p, turn)).Moved(new Vector3(0, h * 0.08f, 0)));
+
+            // A cube with stairs that lead into each of its faces.
+            static Solid Hopper(float size, int steps)
+            {
+                var points = new List<Vector3>();
+                var triangles = new List<int>();
+                for (int i = 0; i < 8; i++) points.Add(new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i >> 2) * 2 - 1) * size);
+                for (int side = 0; side < 6; side++)
+                {
+                    Vector3 n = default;
+                    n[side / 2] = side % 2 == 0 ? 1 : -1;
+                    Vector3 a = default;
+                    a[(side / 2 + 1) % 3] = 1;
+                    var b = Vector3.Cross(n, a);
+                    int[] ring = [Corner(n - a - b), Corner(n + a - b), Corner(n + a + b), Corner(n - a + b)];
+                    // The lower side is hidden or in the dark.
+                    for (int k = 1; k <= (n.Y < 0 ? 0 : steps); k++)
+                    {
+                        float wide = 1 - k * (steps == 1 ? 0.3f : 0.2f), deep = (steps == 1 ? 0.26f : 0.12f) * k;
+                        ring = Next(Next(ring, wide, 1 - deep + (steps == 1 ? 0.26f : 0.12f)), wide, 1 - deep);
+                    }
+                    triangles.AddRange([ring[0], ring[1], ring[2], ring[0], ring[2], ring[3]]);
+
+                    int[] Next(int[] outer, float wide, float high)
+                    {
+                        int first = points.Count;
+                        foreach (var c in new[] { -a - b, a - b, a + b, -a + b }) points.Add((n * high + c * wide) * size);
+                        for (int i = 0; i < 4; i++) { int j = (i + 1) % 4; triangles.AddRange([outer[i], outer[j], first + j, outer[i], first + j, first + i]); }
+                        return [first, first + 1, first + 2, first + 3];
+                    }
+                }
+                return new(points, triangles);
+                static int Corner(Vector3 c) => (c.X > 0 ? 1 : 0) | (c.Y > 0 ? 2 : 0) | (c.Z > 0 ? 4 : 0);
             }
         }, "basalt") with { Uses = ["stones", "mineral"] };
 

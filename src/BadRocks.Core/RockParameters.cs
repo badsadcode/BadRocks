@@ -5,8 +5,8 @@ namespace BadRocks.Core;
 public sealed record NumberParameter(string Key, string Label, string Group, string Help, float Min, float Max, float Step, Func<RockRecipe, float> Get, Func<RockRecipe, float, RockRecipe> With, bool Shuffles = true)
 {
     /// <summary>Settings that only some kinds have. The others apply to all.</summary>
-    private static readonly HashSet<string> Special = ["taper", "opening", "undercut", "column", "steps", "bend", "family", "closed", "stones", "tide", "layers", "layerHeight", "tilt", "fractures", "blockSize", "chips", "rounding", "roughness", "pits", "showing", "chunk"];
-    public bool Applies(RockRecipe r) => Key == "vein" ? !RockKind.Get(r.Kind).Heaped : Key == "slope" ? !RockKind.Get(r.Kind).Mined : !Special.Contains(Key) || RockKind.Get(r.Kind).Uses.Contains(Key);
+    private static readonly HashSet<string> Special = ["taper", "opening", "undercut", "column", "steps", "bend", "family", "closed", "stones", "tide", "layers", "layerHeight", "tilt", "fractures", "blockSize", "chips", "rounding", "roughness", "pits", "showing", "chunk", "twist"];
+    public bool Applies(RockRecipe r) => Key == "vein" ? !RockKind.Get(r.Kind).Heaped : Key == "glow" ? RockKind.Get(r.Kind).HasMineral(r) : Key == "slope" ? !RockKind.Get(r.Kind).Whole : !Special.Contains(Key) || RockKind.Get(r.Kind).Uses.Contains(Key);
 }
 
 /// <summary>All numbers in one table. The app builds its panel from it and the command line its --set, so a new setting needs only a new row.</summary>
@@ -28,6 +28,7 @@ public static class RockParameters
         new("column", "Column width", "Shape", "Of one column, in metres", 0.2f, 1.6f, 0.01f, r => r.Column, (r, v) => r with { Column = v }),
         new("steps", "Steps", "Shape", "How uneven it is: heights of neighbours, terraces, ropes of lava", 0, 1, 0.01f, r => r.Steps, (r, v) => r with { Steps = v }),
         new("stones", "Stones", "Shape", "How many stones, crystals, pools or columns it has", 0, 1, 0.01f, r => r.Stones, (r, v) => r with { Stones = v }),
+        new("twist", "Twist", "Shape", "How far it winds, bends or curls", 0, 1, 0.01f, r => r.Twist, (r, v) => r with { Twist = v }),
         new("bend", "Corner", "Shape", "Degrees that this piece turns. Positive stands out like a headland, negative goes in like a bay", -90, 90, 5, r => r.Bend, (r, v) => r with { Bend = v }, false),
         new("family", "Family", "Shape", "Pieces of one family have the same layers and fit together at their ends", 1, 999, 1, r => r.Family, (r, v) => r with { Family = (int)MathF.Round(v) }, false),
 
@@ -51,6 +52,8 @@ public static class RockParameters
         new("colors", "Colour variety", "Surface", "Stains, patches and coloured layers", 0, 1, 0.01f, r => r.Colors, (r, v) => r with { Colors = v }),
 
         new("vein", "Mineral veins", "Surface", "Bands of a mineral through the rock", 0, 1, 0.01f, r => r.Vein, (r, v) => r with { Vein = v }, false),
+
+        new("glow", "Glow", "Surface", "How strongly the mineral shines by itself. It has five steps, so that rocks can share materials", 0, 1, 0.01f, r => r.Glow, (r, v) => r with { Glow = v }, false),
 
         new("budget", "Triangle budget", "Cost", "The most triangles for the closest level of detail", 40, 20000, 10, r => r.Budget, (r, v) => r with { Budget = (int)MathF.Round(v) }, false),
     ];
